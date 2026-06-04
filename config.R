@@ -262,6 +262,30 @@ get_validation_config <- function() {
     report_study_title                   = p$report$study_title                   %||% NULL,
     report_target_population_description = p$report$target_population_description %||% NULL,
     report_outcome_description           = p$report$outcome_description           %||% NULL,
-    report_score_description             = p$report$score_description             %||% NULL
+    report_score_description             = p$report$score_description             %||% NULL,
+
+    # -------------------------------------------------------------------------
+    # Additional outcomes — descriptive multi-outcome extension.
+    # Parsed from additional_outcomes: list in study_params.yaml.
+    # Each element is a named list: name, label, cohort_id, sql_file, domain,
+    # tier, ancestor_concept_ids, composite_cohort_ids.
+    # composite_cohort_ids is non-empty only when domain = "composite".
+    # -------------------------------------------------------------------------
+    additional_outcomes = if (!is.null(p$additional_outcomes)) {
+      lapply(p$additional_outcomes, function(o) {
+        list(
+          name                 = o$name,
+          label                = o$label %||% o$name,
+          cohort_id            = as.integer(o$cohort_id),
+          sql_file             = o$sql_file,
+          domain               = o$domain %||% "condition",
+          tier                 = as.integer(o$tier %||% 2L),
+          ancestor_concept_ids = as_int_vec(o$ancestor_concept_ids),
+          composite_cohort_ids = as_int_vec(o$composite_cohort_ids)
+        )
+      })
+    } else {
+      list()
+    }
   )
 }
