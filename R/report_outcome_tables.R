@@ -254,7 +254,7 @@ table2_data <- data.frame(
     "High",
     "Moderate\nSSI ~30-50% sensitivity from claims alone; may need Clarity wound/culture records",
     "Low\nNo standard OMOP coding; requires Clarity wound flowsheet or dedicated PRO instrument",
-    "Moderate\nMajor procedures reliable; tibial/peroneal endovascular coverage incomplete",
+    "Moderate\nOMOP may only capture procedures discretely performed at Duke",
     "Moderate\nObservation table coverage source-dependent; may need Clarity nursing/PT notes",
     "Moderate\nUndercoded in surgical data; may need Clarity pain management notes or drug_exposure proxy"
   ),
@@ -422,8 +422,7 @@ build_outcome_report <- function(config) {
   )
   doc <- officer::body_add_par(
     doc,
-    paste0("Study: pad-ler-pco-desc  |  Descriptive cohort study  |  ",
-           "Generated: ", format(Sys.Date(), "%B %d, %Y")),
+    paste0("Descriptive cohort study  |  Generated: ", format(Sys.Date(), "%B %d, %Y")),
     style = "heading 2"
   )
 
@@ -444,21 +443,59 @@ build_outcome_report <- function(config) {
   doc <- officer::body_add_par(doc, "•  Group C: Quality of life outcomes (n=6)", style = "Normal")
 
   doc <- officer::body_add_par(doc, "", style = "Normal")  # spacer
+
+  # Validation source paragraph — split into lead sentence, two indented library
+  # descriptions (List Paragraph style from reference template), and closing sentence.
+  doc <- officer::body_add_par(
+    doc,
+    "Each outcome has been reviewed against two validation sources. ",
+    style = "Normal"
+  )
+  # Indented paragraphs describing each validation source — matches the
+  # "List Paragraph" style (0.5 in left indent) applied manually in Word.
+  # officer 0.7.x: use body_add_fpar() + fpar() + fp_par() for custom indentation
+  # since body_add_par() does not accept fp_p in this version.
+  list_indent <- officer::fp_par(padding.left = 36,   # 36 pt ≈ 0.5 inch
+                                  padding.right = 0,
+                                  padding.top   = 2,
+                                  padding.bottom = 2)
+  list_text   <- officer::fp_text(font.size = 11, font.family = "Calibri")
+
+  doc <- officer::body_add_fpar(
+    doc,
+    officer::fpar(
+      officer::ftext(
+        paste0(
+          "The OHDSI Phenotype Library (ohdsi.github.io/PhenotypeLibrary) is a curated ",
+          "repository of peer-reviewed, publicly validated phenotype algorithms submitted ",
+          "by the OHDSI community. Phenotypes in this library have undergone formal review ",
+          "and are considered the highest level of external validation available for OMOP studies. "
+        ),
+        prop = list_text
+      ),
+      fp_p = list_indent
+    )
+  )
+  doc <- officer::body_add_fpar(
+    doc,
+    officer::fpar(
+      officer::ftext(
+        paste0(
+          "The local phenotype library (phenotype_library/catalog.yaml in our lab development ",
+          "workspace) contains concept sets developed for prior analyses conducted by our group. ",
+          "These phenotypes have been reviewed by our team and have confirmed data in the Duke ",
+          "OMOP instance, but formal phenotype validity has not been independently evaluated. "
+        ),
+        prop = list_text
+      ),
+      fp_p = list_indent
+    )
+  )
   doc <- officer::body_add_par(
     doc,
     paste0(
-      "Each outcome has been reviewed against two validation sources. The OHDSI ",
-      "Phenotype Library (ohdsi.github.io/PhenotypeLibrary) is a curated repository ",
-      "of peer-reviewed, publicly validated phenotype algorithms submitted by the ",
-      "OHDSI community. Phenotypes in this library have undergone formal review and ",
-      "are considered the highest level of external validation available for OMOP ",
-      "studies. The local phenotype library (phenotype_library/catalog.yaml in this ",
-      "workspace) contains concept sets developed for prior analyses conducted by ",
-      "our group. These phenotypes have been reviewed by our team and have confirmed ",
-      "data in the Duke OMOP instance, but formal phenotype validity has not been ",
-      "independently evaluated. Where neither source provides coverage, the outcome ",
-      "is classified as Neither and concept mappings represent a first-draft ",
-      "hypothesis requiring prospective validation."
+      "Where neither source provides coverage, the outcome is classified as Neither ",
+      "and concept mappings represent a first-draft hypothesis requiring prospective validation."
     ),
     style = "Normal"
   )
