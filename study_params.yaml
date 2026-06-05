@@ -479,14 +479,13 @@ additional_outcomes:
     # concept IDs, not clinical condition concepts (see SQL header).
     # Suckow: independence top CLTI patient priority. Khan: ambulatory status
     # post-WIfI. Goodney: PROMs systematic review.
-    ancestor_concept_ids: [8863, 38004277]
-    # [vocab query] 8863 "Skilled Nursing Facility" (Visit concept)
-    # [vocab query] 38004277 "Long Term Care Hospital" (Visit concept)
-    # NOTE: these are discharge_to_concept_id values, not clinical condition
-    # ancestors. The SQL uses them as IN (@outcome_concept_ids) on
-    # visit_occurrence.discharge_to_concept_id. Add inpatient rehabilitation
-    # facility concept if identified — run:
-    #   Rscript scripts/concept_lookup.R "inpatient rehabilitation" Visit
+    ancestor_concept_ids: []
+    # [catalog: non_home_discharge — verified] No ancestor concept IDs needed.
+    # The SQL uses a dynamic UB-04 CTE (codes '01', '06') to resolve the home
+    # discharge set at runtime, then captures everything else as non-home.
+    # Setting [] disables the R/cohorts.R concept-ID guard for this outcome.
+    # Source: phenotype_library/catalog.yaml id=non_home_discharge;
+    #         same logic as pad-oler-nhd-val / pad-amp-nhd-val cohorts/outcome_nhd.sql.
 
   - name:    "return_to_work"
     label:   "Return to Work / Prior Activity"
