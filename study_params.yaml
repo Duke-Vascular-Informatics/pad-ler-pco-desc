@@ -546,7 +546,7 @@ analyses:
   prognostic_model:         false  # PatientLevelPrediction LASSO (default; swap model in workflow/08)
   causal_inference:         false  # CohortMethod PS matching (requires comparator cohort in config)
   integer_risk_score:       false  # custom integer score pipeline (R/risk_score_pipeline.R)
-  word_report:              false  # Word report via R/report_extended.R (run after a pipeline above)
+  word_report:              true   # Word report via R/report_extended.R + R/report_outcome_tables.R
   plp_model_validation:     false  # external validation of a prebuilt PLP model (R/plp_validation_pipeline.R)
 
 # =============================================================================
