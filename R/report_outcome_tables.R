@@ -42,7 +42,7 @@ make_outcome_flextable <- function(df) {
     "Variable Description" = 1.7,
     "OMOP Concept Mapping" = 1.8,
     "Validation Level"     = 1.1,
-    "Data Availability"    = 0.9
+    "OMOP Completeness"    = 0.9
   )
 
   ft <- flextable::flextable(df) |>
@@ -89,21 +89,21 @@ make_outcome_flextable <- function(df) {
       bg   = "#FFEB9C",
       part = "body") |>
 
-    # ----- Data Availability colour coding ---------------------------------
-    # Low = green; Moderate = yellow; High = red
+    # ----- OMOP Completeness colour coding ------------------------------------
+    # High coverage = green; Moderate = yellow; Low coverage = red
     flextable::bg(
-      i    = grepl("^Low", df[["Data Availability"]]),
-      j    = "Data Availability",
+      i    = grepl("^High", df[["OMOP Completeness"]]),
+      j    = "OMOP Completeness",
       bg   = "#C6EFCE",
       part = "body") |>
     flextable::bg(
-      i    = grepl("^Moderate", df[["Data Availability"]]),
-      j    = "Data Availability",
+      i    = grepl("^Moderate", df[["OMOP Completeness"]]),
+      j    = "OMOP Completeness",
       bg   = "#FFEB9C",
       part = "body") |>
     flextable::bg(
-      i    = grepl("^High", df[["Data Availability"]]),
-      j    = "Data Availability",
+      i    = grepl("^Low", df[["OMOP Completeness"]]),
+      j    = "OMOP Completeness",
       bg   = "#FFC7CE",
       part = "body") |>
 
@@ -172,13 +172,13 @@ table1_data <- data.frame(
     "OHDSI PL #247"
   ),
 
-  `Data Availability` = c(
-    "Low",
-    "High\nCause of death field rarely populated; may require death certificate linkage",
-    "Low",
+  `OMOP Completeness` = c(
+    "High",
+    "Low\nCause of death field rarely populated; may require death certificate linkage",
+    "High",
     "Moderate\nSequelae coding (I69.x) inconsistent; may need Clarity rehabilitation notes",
-    "Low",
-    "Low"
+    "High",
+    "High"
   ),
 
   check.names = FALSE,
@@ -187,7 +187,7 @@ table1_data <- data.frame(
 
 names(table1_data) <- c(
   "Variable Name", "Variable Description",
-  "OMOP Concept Mapping", "Validation Level", "Data Availability"
+  "OMOP Concept Mapping", "Validation Level", "OMOP Completeness"
 )
 
 
@@ -249,12 +249,12 @@ table2_data <- data.frame(
     "Neither"
   ),
 
-  `Data Availability` = c(
-    "Low",
-    "Low",
+  `OMOP Completeness` = c(
+    "High",
+    "High",
     "Moderate\nSSI ~30-50% sensitivity from claims alone; may need Clarity wound/culture records",
-    "High\nNo standard OMOP coding; requires Clarity wound flowsheet or dedicated PRO instrument",
-    "Low-Moderate\nMajor procedures reliable; tibial/peroneal endovascular coverage incomplete",
+    "Low\nNo standard OMOP coding; requires Clarity wound flowsheet or dedicated PRO instrument",
+    "Moderate\nMajor procedures reliable; tibial/peroneal endovascular coverage incomplete",
     "Moderate\nObservation table coverage source-dependent; may need Clarity nursing/PT notes",
     "Moderate\nUndercoded in surgical data; may need Clarity pain management notes or drug_exposure proxy"
   ),
@@ -265,7 +265,7 @@ table2_data <- data.frame(
 
 names(table2_data) <- c(
   "Variable Name", "Variable Description",
-  "OMOP Concept Mapping", "Validation Level", "Data Availability"
+  "OMOP Concept Mapping", "Validation Level", "OMOP Completeness"
 )
 
 
@@ -321,13 +321,13 @@ table3_data <- data.frame(
     "Neither"
   ),
 
-  `Data Availability` = c(
+  `OMOP Completeness` = c(
     "Moderate\nPsychiatric diagnoses undercoded in surgical encounters; may need Clarity PHQ-9 flowsheets or drug_exposure proxy",
-    "High\nBarthel/Katz scores rarely mapped in EHR ETLs; requires Clarity nursing flowsheets or PT documentation",
-    "Low",
-    "Low",
-    "Low-Moderate\nDischarge disposition well-populated in claims; EHR ETL completeness varies",
-    "High\nEmployment status not routinely captured in clinical OMOP; requires PRO instrument"
+    "Low\nBarthel/Katz scores rarely mapped in EHR ETLs; requires Clarity nursing flowsheets or PT documentation",
+    "High",
+    "High",
+    "Moderate\nDischarge disposition well-populated in claims; EHR ETL completeness varies",
+    "Low\nEmployment status not routinely captured in clinical OMOP; requires PRO instrument"
   ),
 
   check.names = FALSE,
@@ -336,7 +336,7 @@ table3_data <- data.frame(
 
 names(table3_data) <- c(
   "Variable Name", "Variable Description",
-  "OMOP Concept Mapping", "Validation Level", "Data Availability"
+  "OMOP Concept Mapping", "Validation Level", "OMOP Completeness"
 )
 
 
@@ -471,15 +471,15 @@ build_outcome_report <- function(config) {
   doc <- officer::body_add_par(doc, "•  Yellow: Neither — first-draft mapping only",  style = "Normal")
 
   doc <- officer::body_add_par(doc, "", style = "Normal")  # spacer
-  doc <- officer::body_add_par(doc, "Data Availability colour coding:", style = "Normal")
+  doc <- officer::body_add_par(doc, "OMOP Completeness colour coding:", style = "Normal")
   doc <- officer::body_add_par(
-    doc, "•  Green (Low): Standard OMOP CDM tables sufficient",
+    doc, "•  Green (High): Outcome well-captured in standard OMOP CDM tables",
     style = "Normal")
   doc <- officer::body_add_par(
-    doc, "•  Yellow (Moderate): Standard OMOP likely partial; Clarity or chart review may improve capture",
+    doc, "•  Yellow (Moderate): Partial capture expected; Clarity or chart review likely improves sensitivity",
     style = "Normal")
   doc <- officer::body_add_par(
-    doc, "•  Red (High): Routine OMOP CDM capture unlikely; Clarity, unstructured EHR, or patient-reported instrument required",
+    doc, "•  Red (Low): Outcome not reliably coded in standard CDM; Clarity, unstructured EHR, or patient-reported instrument required",
     style = "Normal")
 
   doc <- officer::body_add_break(doc)
