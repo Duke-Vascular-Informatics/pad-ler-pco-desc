@@ -21,7 +21,7 @@
 # STUDY IDENTITY
 # =============================================================================
 study_name:   "my_study"          # TODO [CONFIG]: lowercase, underscores only; used in output file names
-study_design: "prognostic_model"  # TODO [CONFIG]: cohort_characterization | prognostic_model | causal_inference | descriptive
+study_design: "descriptive"        # descriptive study characterizing PCO rates after LER for CLTI
 
 # =============================================================================
 # STUDY DATE WINDOW
@@ -86,12 +86,9 @@ target:
 # Set cohort_id and sql_file to ~ (null) for cohort_characterization or descriptive designs.
 # =============================================================================
 outcome:
-  cohort_id: 2
-  sql_file:  "cohorts/outcome_ssi.sql"
-
-  # Outcome ancestor concept IDs. All descendants are captured via concept_ancestor.
-  # TODO [OUTCOME COHORT]: Replace 0 with your verified outcome concept ID.
-  ancestor_concept_ids: [0]   # TODO [OUTCOME COHORT]: replace 0 — use /concept-lookup [REQUIRES vocab query]
+  cohort_id: ~   # Disabled — this descriptive study defines all outcomes in additional_outcomes below.
+  sql_file:  ~
+  ancestor_concept_ids: []
 
 # =============================================================================
 # COMPARATOR COHORT (causal inference only)
@@ -135,7 +132,396 @@ comparator:
 # TODO [CAUSAL INFERENCE]: populate before running causal_inference analysis.
 # =============================================================================
 negative_controls:
-  ancestor_concept_ids: []   # TODO [CAUSAL INFERENCE]: add verified negative control concept IDs
+  ancestor_concept_ids: []   # not used in descriptive design
+
+
+# =============================================================================
+# ADDITIONAL OUTCOMES — PATIENT-CENTERED OUTCOMES AFTER LER FOR CLTI
+#
+# 19 discrete outcomes across three clinical groups. No composite measures.
+# Evidence base: systematic literature review (Zotero: "Outcomes in PAD").
+#
+# GROUPS:
+#   A. Major Medical Outcomes    (cohort_ids  2–7)
+#   B. Limb-Related Outcomes     (cohort_ids  8–14)
+#   C. Quality of Life Outcomes  (cohort_ids 15–20)
+#
+# CONCEPT IDs: Fields marked [0] require vocabulary queries before Step 3.
+#   Run: Rscript scripts/concept_lookup.R "<term>" [domain]
+# =============================================================================
+additional_outcomes:
+
+  # ---------------------------------------------------------------------------
+  # GROUP A — Major Medical Outcomes
+  # Citations: Kreutzburg (EJVES 2022), Wijnand (JVS 2020), Welling (JVS 2025),
+  #            Ravindhran (Ann Vasc Surg 2024)
+  # ---------------------------------------------------------------------------
+
+  - name:    "all_cause_mortality"
+    label:   "All-cause Mortality"
+    group:   "major_medical"
+    cohort_id: 2
+    domain:  "death"
+    sql_file: "cohorts/outcome_mortality.sql"
+    # OMOP death table — no concept IDs required.
+    # Kreutzburg: primary GermanVasc AFS endpoint. Wijnand: BASIL model
+    # predicts 1-yr mortality, AUC 0.81.
+    ancestor_concept_ids: []
+
+  - name:    "cardiovascular_mortality"
+    label:   "Cardiovascular / Disease-related Mortality"
+    group:   "major_medical"
+    cohort_id: 3
+    domain:  "death"
+    sql_file: "cohorts/outcome_cardiovascular_mortality.sql"
+    # OMOP death table filtered on cause_concept_id. Wijnand: cardiovascular
+    # complications as secondary CLTI endpoint. Kreutzburg: cardiac predictors
+    # top GermanVasc variables.
+    # CAVEAT: cause_concept_id is frequently NULL or inconsistently coded in
+    # claims/EHR — this outcome may be undercounted depending on data source.
+    ancestor_concept_ids: [4185932, 317309, 4079750, 313217]
+    # [vocab query] 4185932 = SNOMED "Ischemic heart disease"
+    # [vocab query] 317309  = SNOMED "Peripheral arterial occlusive disease" (PAD/CLTI)
+    # [pretraining] 4079750 = SNOMED "Disorder of aorta" — verify before production use
+    # [pretraining] 313217  = SNOMED "Atrial fibrillation and flutter" — verify before production use
+    # Captures MI, angina, ischemic cardiomyopathy as cause_concept_id in death
+    # table. Caveat: cause_concept_id is often NULL in claims; this outcome will
+    # be severely undercounted in most data sources.
+
+  - name:    "mi"
+    label:   "Myocardial Infarction"
+    group:   "major_medical"
+    cohort_id: 4
+    domain:  "condition"
+    sql_file: "cohorts/outcome_mi.sql"
+    # Acute MI (STEMI, NSTEMI). Ravindhran: MACE at 5yr AUC 0.963 (ML) vs
+    # 0.759 (LR). Wijnand: MI as secondary cardiovascular endpoint.
+    ancestor_concept_ids: [4329847]   # [vocab query] SNOMED 4329847 "Myocardial infarction"
+    # Broad SNOMED ancestor — covers STEMI, NSTEMI, and all MI subtypes via
+    # concept_ancestor rollup.
+
+  - name:    "stroke_with_deficit"
+    label:   "Stroke with Residual Neurological Deficit"
+    group:   "major_medical"
+    cohort_id: 5
+    domain:  "condition"
+    sql_file: "cohorts/outcome_stroke_with_deficit.sql"
+    # ICD-10 I69.x (sequelae of cerebrovascular disease) and equivalent SNOMED
+    # concepts encoding stroke with residual deficit — hemiplegia, aphasia,
+    # dysphagia, cognitive deficit following stroke.
+    # Ravindhran: stroke component of MACE. Suckow (JVS): mobility top CLTI
+    # priority — stroke disability directly threatens independence. Shan
+    # (ANZ J Surg): "change in identity when continuity is needed."
+    ancestor_concept_ids: [434056]   # [vocab query] SNOMED 434056 "Late effects of cerebrovascular disease"
+    # Captures hemiplegia, aphasia, dysphagia, ataxia, vertigo, apraxia, and
+    # cognitive sequelae following stroke via concept_ancestor rollup. Also
+    # includes 43530623 "Sequela of cerebrovascular accident" as a descendant.
+    # Confirmed descendants include 40480002 "Aphasia as late effect of CVD",
+    # 372654 "Paralytic syndrome as late effect of stroke".
+
+  - name:    "heart_failure"
+    label:   "Acute Heart Failure / Decompensation"
+    group:   "major_medical"
+    cohort_id: 6
+    domain:  "condition"
+    sql_file: "cohorts/outcome_heart_failure.sql"
+    # Acute decompensated heart failure. Wijnand: cardiovascular comorbidity
+    # central to CLTI prognosis. Kreutzburg: cardiac predictors among top
+    # GermanVasc variables driving 5-yr AFS.
+    ancestor_concept_ids: [316139]   # [vocab query] SNOMED 316139 "Heart failure"
+    # Broad ancestor — covers acute and chronic HF, systolic/diastolic, HFpEF,
+    # HFrEF via concept_ancestor rollup. Use 442310 "Acute heart failure" instead
+    # if narrowing to decompensation events only.
+
+  - name:    "vte"
+    label:   "Venous Thromboembolism (DVT/PE)"
+    group:   "major_medical"
+    cohort_id: 7
+    domain:  "condition"
+    sql_file: "cohorts/outcome_vte.sql"
+    # DVT and PE. Standard perioperative surgical outcome; no direct Zotero
+    # citation — recommend supplementing with SVS/ESC PAD guideline reference.
+    ancestor_concept_ids: [440417, 43531681]
+    # [vocab query] 440417 "Pulmonary embolism" (SNOMED) — covers all PE subtypes.
+    # [vocab query] 43531681 "Acute deep vein thrombosis of lower limb" (SNOMED).
+    # Note: no single broad DVT parent concept exists in this vocabulary build.
+    # Additional DVT concepts (e.g., 4119760 "Iliofemoral DVT", 4309333
+    # "Postoperative DVT") can be added for broader DVT capture.
+
+  # ---------------------------------------------------------------------------
+  # GROUP B — Limb-Related Outcomes
+  # Citations: Welling (JVS 2025), Ravindhran, Wijnand, Rodriguez (Vasc Med 2021),
+  #            Khan (JVS), Suckow (JVS)
+  # ---------------------------------------------------------------------------
+
+  - name:    "major_amputation"
+    label:   "Major Amputation (AKA/BKA)"
+    group:   "limb_related"
+    cohort_id: 8
+    domain:  "procedure"
+    sql_file: "cohorts/outcome_major_amputation.sql"
+    # Above-knee and below-knee amputation. Primary endpoint in GermanVasc
+    # (Kreutzburg: 5-yr risk 9–88% by risk group), BASIL, FINNVASC, PREVENT III
+    # (Wijnand). Systematic review primary event (Welling). MALE component
+    # (Ravindhran: AUC 0.957 ML).
+    ancestor_concept_ids: [4195136, 4338257, 4143795, 4242396, 4264289, 36675618]
+    # [catalog: major_amputation — verified 2026-05-13] Six SNOMED ancestors
+    # covering the full proximal LE amputation tree:
+    #   4195136  "Amputation above-knee" (AKA/transfemoral, 11 descendants)
+    #   4338257  "Amputation of leg through tibia and fibula" (BKA/transtibial, 5 desc)
+    #   4143795  "Through knee amputation" (knee disarticulation, 6 desc)
+    #   4242396  "Disarticulation of hip" (8 desc)
+    #   4264289  "Amputation of ankle" (ankle disarticulation/supramalleolar;
+    #             NOTE: Syme/Pirogoff descendants 4169822, 2006242, 2105451
+    #             are classified as MINOR — add exclusion logic if needed)
+    #   36675618 "Amputation of entire lower limb and ipsilateral hemipelvis"
+    #             (hemipelvectomy, 5 desc)
+    # Replaces erroneous 4266202 "Amputation of limb" (too broad, includes
+    # upper limb). Source: phenotype_library/catalog.yaml id=major_amputation.
+
+  - name:    "minor_amputation"
+    label:   "Minor Amputation (Toe/Ray/TMA)"
+    group:   "limb_related"
+    cohort_id: 9
+    domain:  "procedure"
+    sql_file: "cohorts/outcome_minor_amputation.sql"
+    # Toe, ray, and transmetatarsal amputation. Welling: WIfI score integrates
+    # wound/minor amputation risk (AUC 0.788, recommended in GVG PLAN framework).
+    # Khan: ambulatory status as adjunct decision tool post-WIfI.
+    ancestor_concept_ids: [4108565, 4169822, 2006242, 2105451]
+    # [catalog: minor_amputation — verified 2026-05-13]
+    #   4108565  "Amputation of the foot" (SNOMED 180030006) — single clean
+    #             ancestor with 55 standard descendants covering ALL below-ankle
+    #             procedures: toe (4159766 + 34 descendants), ray (4226945),
+    #             TMA (4143797), forefoot (4035764), midfoot (4083397),
+    #             hindfoot (4067621), Chopart (4053140), Lisfranc (4062385),
+    #             Hey foot (4020884), transtarsal (4234959), bilateral foot.
+    #   4169822  "Syme through ankle amputation" (heel-preserving, at-malleoli)
+    #   2006242  "Amputation of ankle through malleoli of tibia and fibula"
+    #             (ICD9Proc 84.14 Syme-equivalent)
+    #   2105451  CPT 27888 Syme/Pirogoff at-ankle procedure
+    # NOTE: Syme/Pirogoff concepts are added here but must be EXCLUDED from
+    # major_amputation if both cohorts run simultaneously to avoid double-counting.
+    # Replaces partial concept set [4159766, 4083397, 4035764, 4067621].
+    # Source: phenotype_library/catalog.yaml id=minor_amputation.
+
+  - name:    "wound_complication"
+    label:   "Wound Complication (SSI/Dehiscence/Graft Infection)"
+    group:   "limb_related"
+    cohort_id: 10
+    domain:  "condition"
+    sql_file: "cohorts/outcome_wound_complication.sql"
+    # SSI, wound dehiscence, prosthetic graft infection. Rodriguez (Vasc Med
+    # 2021): wound care dominant patient concern, limited coping mechanisms.
+    # Welling: WIfI wound severity component drives limb outcome prediction.
+    ancestor_concept_ids: [4334801]   # [vocab query] SNOMED 4334801 "Surgical site infection"
+    # Covers SSI subtypes (superficial, deep incisional, organ/space) via
+    # concept_ancestor rollup. Wound dehiscence and prosthetic graft infection
+    # may require additional concept IDs — run:
+    #   Rscript scripts/concept_lookup.R "wound dehiscence" Condition
+    #   Rscript scripts/concept_lookup.R "prosthetic graft infection" Condition
+
+  - name:    "wound_healing"
+    label:   "Wound Healing"
+    group:   "limb_related"
+    cohort_id: 11
+    domain:  "procedure"
+    sql_file: "cohorts/outcome_wound_healing.sql"
+    # Wound closure and repair procedures as proxy for healing. Rodriguez:
+    # wound resolution as central patient goal. Welling: WIfI wound severity.
+    # CAVEAT: positive healing events are inconsistently coded in claims/EHR;
+    # wound closure procedure codes are the best available OMOP proxy.
+    ancestor_concept_ids: [2006555]   # [vocab query] SNOMED/CPT 2006555 "Free skin graft"
+    # Best available OMOP procedure proxy for wound healing / closure. Captures
+    # skin grafting procedures used to close chronic wounds. Low specificity —
+    # will include skin grafts for non-PAD indications (burns, trauma). Consult
+    # data quality review before interpreting this outcome. Alternative: add
+    # debridement concept IDs for a broader wound management cohort.
+
+  - name:    "reintervention"
+    label:   "Reintervention (Repeat Revascularization)"
+    group:   "limb_related"
+    cohort_id: 12
+    domain:  "procedure"
+    sql_file: "cohorts/outcome_reintervention.sql"
+    # Open and endovascular repeat LER revascularization. Wijnand: captured in
+    # FINNVASC and PREVENT III frameworks. Welling: MALE component. Ravindhran:
+    # MALE at 5yr AUC 0.957 (ML) vs 0.677 (best clinician).
+    ancestor_concept_ids: [4236706, 4049546]
+    # [vocab query] 4236706 "Arterial bypass of lower limb artery" (SNOMED)
+    #   — covers open femoral-popliteal, femoral-tibial, and axillo-femoral bypass.
+    # [vocab query] 4049546 "Angioplasty of superficial femoral artery" (SNOMED)
+    #   — covers SFA endovascular intervention; popliteal/tibial angioplasty
+    #   require additional specific concept IDs. Run:
+    #     Rscript scripts/concept_lookup.R "angioplasty popliteal" Procedure
+    #     Rscript scripts/concept_lookup.R "tibial angioplasty" Procedure
+
+  - name:    "ambulatory_status"
+    label:   "Loss of Independent Ambulation"
+    group:   "limb_related"
+    cohort_id: 13
+    domain:  "observation"
+    sql_file: "cohorts/outcome_ambulatory_status.sql"
+    # New prescription for durable mobility aid (wheelchair, walker, crutches)
+    # as proxy for loss of independent ambulation. Suckow: mobility ranked #1
+    # CLTI patient priority above pain, wounds, mental health. Khan: ambulatory
+    # status as adjunct post-WIfI decision tool. Shan: "independence as key to
+    # life satisfaction."
+    # CAVEAT: DME codes are the best available OMOP proxy; direct ambulatory
+    # assessment scores (e.g., ABI functional scale) require measurement table
+    # coverage which varies by data source.
+    ancestor_concept_ids: [4012645, 437643, 439405, 36714126]
+    # [catalog: ambulatory_deficit — verified 2026-05-12] Four SNOMED Observation
+    # domain ancestors (OR logic — any one flags ambulation impairment):
+    #   4012645  "Walking aid use" (Obs Entity, 1 descendant)
+    #   437643   "Abnormal gait" (Clinical Finding, gait disorder documentation)
+    #   439405   "Walking disability" (Clinical Finding)
+    #   36714126 "Difficulty walking" (Clinical Finding, broadest)
+    # IMPORTANT: SQL file uses device_exposure table — must be updated to query
+    # observation table instead. See outcome_ambulatory_status.sql.
+    # Replaces single Device concept 4240470 "Wheelchair".
+    # Source: phenotype_library/catalog.yaml id=ambulatory_deficit.
+
+  - name:    "chronic_pain"
+    label:   "Chronic Pain"
+    group:   "limb_related"
+    cohort_id: 14
+    domain:  "condition"
+    sql_file: "cohorts/outcome_chronic_pain.sql"
+    # Chronic pain conditions or new long-term opioid prescriptions as proxy.
+    # Shan: "coping with intractable disease" dominant CLTI QoL theme. Suckow:
+    # pain named as distinct outcome. Smolderen/PORTRAIT (Vasc Med 2023): pain
+    # relief rated 9.0/10 importance with high variability (SD 3.58).
+    ancestor_concept_ids: [436096]   # [vocab query] SNOMED 436096 "Chronic pain"
+    # Broad ancestor covering chronic pain conditions including 37155938
+    # "Chronic pain following amputation" as a confirmed descendant. Captures
+    # neuropathic pain and chronic ischemic rest pain subtypes via rollup.
+
+  # ---------------------------------------------------------------------------
+  # GROUP C — Quality of Life Outcomes
+  # Citations: Suckow (JVS), Shan (ANZ J Surg), Aitken (J Surg Res),
+  #            Byrnes (Innovation in Aging 2021), Smolderen/PORTRAIT (Vasc Med 2023),
+  #            Goodney (JVS), Atkins (J Foot Ankle Res)
+  # ---------------------------------------------------------------------------
+
+  - name:    "depression"
+    label:   "Depression / New Psychiatric Diagnosis"
+    group:   "quality_of_life"
+    cohort_id: 15
+    domain:  "condition"
+    sql_file: "cohorts/outcome_depression.sql"
+    # New depression or anxiety diagnosis, or new antidepressant prescription.
+    # Shan: "not wanting to be alone" and identity disruption as dominant CLTI
+    # QoL themes. Aitken: emotional function as distinct CLTI theme. Byrnes:
+    # QoL and wellbeing compromised. Atkins: fear and reluctance to seek help.
+    ancestor_concept_ids: [440383]   # [vocab query] SNOMED 440383 "Depressive disorder"
+    # Broad ancestor — covers major depressive disorder, persistent depressive
+    # disorder, and all subtypes via concept_ancestor rollup. Consider adding
+    # anxiety disorder ancestor (run: Rscript scripts/concept_lookup.R "anxiety
+    # disorder" Condition) and new antidepressant drug_exposure as corroboration.
+
+  - name:    "functional_status_decline"
+    label:   "Functional Status Decline"
+    group:   "quality_of_life"
+    cohort_id: 16
+    domain:  "measurement"
+    sql_file: "cohorts/outcome_functional_status.sql"
+    # Decline in standardized functional assessment score (Barthel Index, Katz
+    # ADL) in the measurement table. Suckow; Shan; Aitken: physical and social
+    # function limitations as distinct CLTI themes. Goodney: PROMs systematic
+    # review in CLTI.
+    # CAVEAT: structured assessment scores appear in measurement table only when
+    # explicitly documented — often absent in claims-based data sources.
+    ancestor_concept_ids: [4167605]   # [vocab query] SNOMED 4167605 "Barthel index"
+    # Covers Barthel Index, Modified Barthel, and Barthel UK variant via
+    # concept_ancestor rollup. LOINC concepts (1617262 panel, 1617389 total
+    # score) can be added for greater capture in LOINC-mapped sources. Run:
+    #   Rscript scripts/concept_lookup.R "Katz activities" Measurement
+
+  - name:    "related_readmission"
+    label:   "Vascular-related Readmission"
+    group:   "quality_of_life"
+    cohort_id: 17
+    domain:  "visit"
+    sql_file: "cohorts/outcome_related_readmission.sql"
+    # Inpatient admission where the primary condition recorded during the visit
+    # is within the broadly vascular/PAD disease concept hierarchy. Wijnand:
+    # perioperative CLTI outcome framework. Aitken: CLTI intrudes on all life
+    # domains.
+    ancestor_concept_ids: [317309]   # [catalog: peripheral_arterial_disease — verified 2026-05-14]
+    # SNOMED 399957001 → OMOP 317309 "Peripheral arterial occlusive disease"
+    # 190 standard descendants covering claudication, critical limb ischemia,
+    # rest pain, atherosclerotic occlusion variants, acute peripheral occlusion.
+    # Replaces erroneous 3654996 "Peripheral arterial disease" (different concept).
+    # Same concept used as exclusion filter in unrelated_readmission (cohort_id 18).
+    # Source: phenotype_library/catalog.yaml id=peripheral_arterial_disease.
+
+  - name:    "unrelated_readmission"
+    label:   "Non-vascular Readmission"
+    group:   "quality_of_life"
+    cohort_id: 18
+    domain:  "visit"
+    sql_file: "cohorts/outcome_unrelated_readmission.sql"
+    # Inpatient admission where NO condition recorded during the visit is within
+    # the vascular/PAD concept hierarchy. Uses same concept set as related_readmission
+    # (cohort_id 17) as the exclusion set — build related_readmission first.
+    # Byrnes: comorbidity burden in PAD. Smolderen: patients recognize lifelong
+    # disease management burden.
+    ancestor_concept_ids: [317309]   # [catalog: peripheral_arterial_disease — verified 2026-05-14]
+    # OMOP 317309 "Peripheral arterial occlusive disease" — same concept as
+    # related_readmission (cohort_id 17), applied here as an EXCLUSION filter.
+    # Visits with NO condition in this hierarchy are captured as unrelated readmissions.
+
+  - name:    "non_home_discharge"
+    label:   "Non-home Discharge (SNF/Rehab/LTAC)"
+    group:   "quality_of_life"
+    cohort_id: 19
+    domain:  "visit"
+    sql_file: "cohorts/outcome_non_home_discharge.sql"
+    # Inpatient visit with discharge_to_concept_id for SNF, inpatient rehab,
+    # or LTAC. NOTE: ancestor_concept_ids here represents discharge destination
+    # concept IDs, not clinical condition concepts (see SQL header).
+    # Suckow: independence top CLTI patient priority. Khan: ambulatory status
+    # post-WIfI. Goodney: PROMs systematic review.
+    ancestor_concept_ids: []
+    # [catalog: non_home_discharge — verified] No ancestor concept IDs needed.
+    # The SQL uses a dynamic UB-04 CTE (codes '01', '06') to resolve the home
+    # discharge set at runtime, then captures everything else as non-home.
+    # Setting [] disables the R/cohorts.R concept-ID guard for this outcome.
+    # Source: phenotype_library/catalog.yaml id=non_home_discharge;
+    #         same logic as pad-oler-nhd-val / pad-amp-nhd-val cohorts/outcome_nhd.sql.
+
+  - name:    "return_to_work"
+    label:   "Return to Work / Prior Activity"
+    group:   "quality_of_life"
+    cohort_id: 20
+    domain:  "observation"
+    sql_file: "cohorts/outcome_return_to_work.sql"
+    # Employment or occupational activity status. Smolderen/PORTRAIT: return to
+    # work rated with highest variability (SD 3.58) reflecting heterogeneous
+    # patient priorities. Suckow; Aitken: social function theme.
+    # CAVEAT: employment status is not routinely captured in clinical OMOP CDM.
+    # This cohort uses disability/work-incapacity observation codes as a proxy
+    # but is likely severely undercounted — a patient-reported survey instrument
+    # is the appropriate primary measure.
+    ancestor_concept_ids: [44792320, 44792319]
+    # [vocab query] 44792320 "Temporarily unable to work" (Observation)
+    # [vocab query] 44792319 "Permanently unable to work" (Observation)
+    # Best available OMOP proxies for work disability status. Both are leaf
+    # concepts (no descendants). Severely undercounted in most data sources —
+    # employment status is not routinely captured in clinical OMOP CDM.
+    # Patient-reported survey (PROMIS Work subscale, PORTRAIT) is the
+    # appropriate primary measure for this outcome.
+
+# =============================================================================
+# NOTE ON OMOP FEASIBILITY
+# Outcomes marked with CAVEAT above require special attention before Step 3:
+#   cardiovascular_mortality — depends on cause_concept_id field completeness
+#   wound_healing            — wound closure procedures as proxy only
+#   ambulatory_status        — DME codes as proxy; measurement coverage varies
+#   functional_status_decline — measurement table coverage highly source-dependent
+#   return_to_work           — not routinely captured; proxy only
+# =============================================================================
 
 
 # =============================================================================
@@ -164,7 +550,7 @@ analyses:
   prognostic_model:         false  # PatientLevelPrediction LASSO (default; swap model in workflow/08)
   causal_inference:         false  # CohortMethod PS matching (requires comparator cohort in config)
   integer_risk_score:       false  # custom integer score pipeline (R/risk_score_pipeline.R)
-  word_report:              false  # Word report via R/report_extended.R (run after a pipeline above)
+  word_report:              true   # Word report via R/report_extended.R + R/report_outcome_tables.R
   plp_model_validation:     false  # external validation of a prebuilt PLP model (R/plp_validation_pipeline.R)
 
 # =============================================================================

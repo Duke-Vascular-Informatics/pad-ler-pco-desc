@@ -97,6 +97,7 @@ config <- get_validation_config()
 if (config$run_integer_risk_score)   source("R/risk_score_pipeline.R")
 if (config$run_plp_model_validation) source("R/plp_validation_pipeline.R")
 if (config$run_word_report)          source("R/report_extended.R")
+if (config$run_word_report)          source("R/report_outcome_tables.R")
 if (config$run_cohort_characterization) library(CohortDiagnostics)
 
 
@@ -748,6 +749,13 @@ if (config$run_word_report) {
     config             = config
   )
   message("[Step 8] Word report complete.")
+
+  # Generate standalone PCO outcome-tables report.
+  # Writes outcome_tables.docx to config$output_folder — no database connection
+  # required; the three tables are constructed from static metadata in this script.
+  message("[Step 8] Generating PCO outcome tables report ...")
+  build_outcome_report(config)
+  message("[Step 8] PCO outcome tables report complete.")
 }
 
 

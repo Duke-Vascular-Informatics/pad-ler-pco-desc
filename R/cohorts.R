@@ -228,6 +228,73 @@ count_cohort <- function(connection, config, cohort_id, label) {
   n
 }
 
+# Instantiate all outcomes from config$additional_outcomes.
+#
+# Outcomes with ancestor_concept_ids still containing placeholder 0 are SKIPPED
+# with a clear message (rather than stopping the entire run) so that already-
+# verified outcomes continue to build while concept queries are still pending.
+#
+# Composite outcomes (domain = "composite") self-join the cohort table on
+# composite_cohort_ids — those component cohorts must already be built.
+instantiate_additional_outcomes <- function(connection, config) {
+  if (length(config$additional_outcomes) == 0) {
+    message("No additional_outcomes configured in study_params.yaml — skipping.")
+    return(invisible(NULL))
+  }
+
+  fmt_ids <- function(ids) {
+    if (is.null(ids) || length(ids) == 0L) "" else paste(as.integer(ids), collapse = ", ")
+  }
+
+  common_params <- list(
+    cdm_database_schema    = config$cdm_schema,
+    target_database_schema = results_schema_prefix(config),
+    target_cohort_table    = config$cohort_table,
+    study_start_date       = config$study_start_date,
+    study_end_date         = config$study_end_date
+  )
+
+  skipped <- character(0)
+
+  for (o in config$additional_outcomes) {
+    # Skip outcomes whose concept IDs have not yet been filled in.
+    # The SQL guard would catch this too, but we skip early for a friendlier message.
+    if (length(o$ancestor_concept_ids) > 0 && any(o$ancestor_concept_ids == 0L)) {
+      message(sprintf("  [SKIP] %-45s — ancestor_concept_ids = 0 (vocab query pending).",
+                      o$label))
+      skipped <- c(skipped, o$name)
+      next
+    }
+
+    render_params <- c(
+      common_params,
+      list(
+        outcome_cohort_id    = o$cohort_id,
+        outcome_concept_ids  = fmt_ids(o$ancestor_concept_ids),
+        component_cohort_ids = fmt_ids(o$composite_cohort_ids)
+      )
+    )
+
+    instantiate_cohort(
+      connection    = connection,
+      sql_file      = o$sql_file,
+      render_params = render_params,
+      label         = paste0(o$label, " (id ", o$cohort_id, ")")
+    )
+
+    count_cohort(connection, config, o$cohort_id, o$label)
+  }
+
+  if (length(skipped) > 0) {
+    message("\nOutcomes skipped (concept IDs pending vocab query): ",
+            paste(skipped, collapse = ", "))
+    message("Run: Rscript scripts/concept_lookup.R \"<term>\" [domain]",
+            " then set ancestor_concept_ids in study_params.yaml additional_outcomes.")
+  }
+
+  invisible(NULL)
+}
+
 # Main entry point: validate concept IDs, create schema + table, instantiate
 # all cohorts, print row counts.
 build_cohorts <- function(connection, config) {
@@ -380,6 +447,12 @@ build_cohorts <- function(connection, config) {
         label = paste0("Outcome cohort (id ", config$outcome_cohort_id, ")")
       )
     }
+  }
+
+  # ---- Additional outcomes (descriptive multi-outcome extension) ------------
+  if (length(config$additional_outcomes) > 0) {
+    message("\n--- Building additional outcomes ---")
+    instantiate_additional_outcomes(connection, config)
   }
 
   # ---- Row counts ------------------------------------------------------------
