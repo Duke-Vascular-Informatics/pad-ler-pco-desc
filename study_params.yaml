@@ -179,7 +179,11 @@ additional_outcomes:
     # top GermanVasc variables.
     # CAVEAT: cause_concept_id is frequently NULL or inconsistently coded in
     # claims/EHR — this outcome may be undercounted depending on data source.
-    ancestor_concept_ids: [4185932]   # [vocab query] SNOMED 4185932 "Ischemic heart disease"
+    ancestor_concept_ids: [4185932, 317309, 4079750, 313217]
+    # [vocab query] 4185932 = SNOMED "Ischemic heart disease"
+    # [vocab query] 317309  = SNOMED "Peripheral arterial occlusive disease" (PAD/CLTI)
+    # [pretraining] 4079750 = SNOMED "Disorder of aorta" — verify before production use
+    # [pretraining] 313217  = SNOMED "Atrial fibrillation and flutter" — verify before production use
     # Captures MI, angina, ischemic cardiomyopathy as cause_concept_id in death
     # table. Caveat: cause_concept_id is often NULL in claims; this outcome will
     # be severely undercounted in most data sources.
