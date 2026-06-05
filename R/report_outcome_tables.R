@@ -573,7 +573,56 @@ build_outcome_report <- function(config) {
 
   output_dir <- config$output_folder
   if (!dir.exists(output_dir)) dir.create(output_dir, recursive = TRUE)
-  out_path <- file.path(output_dir, "outcome_tables.docx")
+
+  # ---------------------------------------------------------------------------
+  # archive_old_reports()
+  #
+  # Matches the archive logic used in R/report_prognostic.R .report_prognostic():
+  # moves all existing .docx files in output_dir to output_dir/archive/ before
+  # each run so only the latest report is visible at the top level.
+  # Files that collide on the same date get an incrementing suffix (_2, _3 …).
+  # ---------------------------------------------------------------------------
+  archive_old_reports <- function(dir) {
+    existing <- list.files(dir, pattern = "\\.docx$",
+                           full.names = TRUE, all.files = FALSE)
+    if (length(existing) == 0L) return(invisible(NULL))
+
+    archive_dir <- file.path(dir, "archive")
+    dir.create(archive_dir, recursive = TRUE, showWarnings = FALSE)
+
+    for (f in existing) {
+      nm   <- basename(f)
+      dest <- file.path(archive_dir, nm)
+
+      # Avoid silently overwriting an existing archive entry on same-day re-runs.
+      if (file.exists(dest)) {
+        base <- tools::file_path_sans_ext(nm)
+        ext  <- tools::file_ext(nm)
+        i    <- 2L
+        repeat {
+          dest <- file.path(archive_dir, paste0(base, "_", i, ".", ext))
+          if (!file.exists(dest)) break
+          i <- i + 1L
+        }
+      }
+
+      file.rename(f, dest)
+    }
+
+    invisible(NULL)
+  }
+
+  # Derive the report filename from the project directory name + datestamp,
+  # matching the convention in .report_prognostic():
+  #   {project_name}_report_{YYYYMMDD}.docx
+  project_name     <- basename(normalizePath(getwd(), winslash = "/", mustWork = FALSE))
+  project_name     <- gsub("[^A-Za-z0-9_-]", "_", project_name)
+  report_base_name <- paste(project_name, "outcome_tables", format(Sys.Date(), "%Y%m%d"), sep = "_")
+
+  # Archive previous reports before writing, so only the latest is at top level.
+  archive_old_reports(output_dir)
+
+  out_path <- file.path(output_dir, paste0(report_base_name, ".docx"))
 
   # --- Page layout: US letter, 1-inch margins --------------------------------
   # officer::prop_section() is not pipe-compatible in older officer versions;
@@ -697,6 +746,6 @@ build_outcome_report <- function(config) {
 
   # --- Write ------------------------------------------------------------------
   print(doc, target = out_path)
-  message("Outcome tables written to: ", out_path)
+  message("Report written to: ", normalizePath(out_path))
   invisible(out_path)
 }
