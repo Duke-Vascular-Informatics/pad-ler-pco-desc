@@ -260,12 +260,20 @@ additional_outcomes:
     # (Kreutzburg: 5-yr risk 9–88% by risk group), BASIL, FINNVASC, PREVENT III
     # (Wijnand). Systematic review primary event (Welling). MALE component
     # (Ravindhran: AUC 0.957 ML).
-    ancestor_concept_ids: [4266202]   # [vocab query] SNOMED 4266202 "Amputation of limb"
-    # Broad ancestor covering upper and lower limb amputations. In a PAD/LER
-    # cohort lower limb predominates; accepts minor over-capture of rare upper
-    # limb amputations. Confirmed descendant: 4195136 "Amputation above-knee".
-    # For strict AKA/BKA only, replace with specific concept IDs after
-    # reviewing concept_ancestor descendants in this vocabulary build.
+    ancestor_concept_ids: [4195136, 4338257, 4143795, 4242396, 4264289, 36675618]
+    # [catalog: major_amputation — verified 2026-05-13] Six SNOMED ancestors
+    # covering the full proximal LE amputation tree:
+    #   4195136  "Amputation above-knee" (AKA/transfemoral, 11 descendants)
+    #   4338257  "Amputation of leg through tibia and fibula" (BKA/transtibial, 5 desc)
+    #   4143795  "Through knee amputation" (knee disarticulation, 6 desc)
+    #   4242396  "Disarticulation of hip" (8 desc)
+    #   4264289  "Amputation of ankle" (ankle disarticulation/supramalleolar;
+    #             NOTE: Syme/Pirogoff descendants 4169822, 2006242, 2105451
+    #             are classified as MINOR — add exclusion logic if needed)
+    #   36675618 "Amputation of entire lower limb and ipsilateral hemipelvis"
+    #             (hemipelvectomy, 5 desc)
+    # Replaces erroneous 4266202 "Amputation of limb" (too broad, includes
+    # upper limb). Source: phenotype_library/catalog.yaml id=major_amputation.
 
   - name:    "minor_amputation"
     label:   "Minor Amputation (Toe/Ray/TMA)"
@@ -276,12 +284,22 @@ additional_outcomes:
     # Toe, ray, and transmetatarsal amputation. Welling: WIfI score integrates
     # wound/minor amputation risk (AUC 0.788, recommended in GVG PLAN framework).
     # Khan: ambulatory status as adjunct decision tool post-WIfI.
-    ancestor_concept_ids: [4159766, 4083397, 4035764, 4067621]
-    # [vocab query] 4159766 "Amputation of toe" (SNOMED)
-    # [vocab query] 4083397 "Midfoot amputation" (SNOMED) — covers TMA
-    # [vocab query] 4035764 "Forefoot amputation" (SNOMED)
-    # [vocab query] 4067621 "Hindfoot amputation" (SNOMED)
-    # Together capture toe, ray, TMA, and hindfoot minor amputations.
+    ancestor_concept_ids: [4108565, 4169822, 2006242, 2105451]
+    # [catalog: minor_amputation — verified 2026-05-13]
+    #   4108565  "Amputation of the foot" (SNOMED 180030006) — single clean
+    #             ancestor with 55 standard descendants covering ALL below-ankle
+    #             procedures: toe (4159766 + 34 descendants), ray (4226945),
+    #             TMA (4143797), forefoot (4035764), midfoot (4083397),
+    #             hindfoot (4067621), Chopart (4053140), Lisfranc (4062385),
+    #             Hey foot (4020884), transtarsal (4234959), bilateral foot.
+    #   4169822  "Syme through ankle amputation" (heel-preserving, at-malleoli)
+    #   2006242  "Amputation of ankle through malleoli of tibia and fibula"
+    #             (ICD9Proc 84.14 Syme-equivalent)
+    #   2105451  CPT 27888 Syme/Pirogoff at-ankle procedure
+    # NOTE: Syme/Pirogoff concepts are added here but must be EXCLUDED from
+    # major_amputation if both cohorts run simultaneously to avoid double-counting.
+    # Replaces partial concept set [4159766, 4083397, 4035764, 4067621].
+    # Source: phenotype_library/catalog.yaml id=minor_amputation.
 
   - name:    "wound_complication"
     label:   "Wound Complication (SSI/Dehiscence/Graft Infection)"
@@ -348,12 +366,17 @@ additional_outcomes:
     # CAVEAT: DME codes are the best available OMOP proxy; direct ambulatory
     # assessment scores (e.g., ABI functional scale) require measurement table
     # coverage which varies by data source.
-    ancestor_concept_ids: [4240470]   # [vocab query] SNOMED 4240470 "Wheelchair" (Device)
-    # Captures new wheelchair prescriptions in device_exposure as proxy for loss
-    # of independent ambulation. Walker/crutch concepts not found in this
-    # vocabulary build via name search — wheelchair is the best available proxy.
-    # For additional DME capture run:
-    #   Rscript scripts/concept_lookup.R "walker" Device
+    ancestor_concept_ids: [4012645, 437643, 439405, 36714126]
+    # [catalog: ambulatory_deficit — verified 2026-05-12] Four SNOMED Observation
+    # domain ancestors (OR logic — any one flags ambulation impairment):
+    #   4012645  "Walking aid use" (Obs Entity, 1 descendant)
+    #   437643   "Abnormal gait" (Clinical Finding, gait disorder documentation)
+    #   439405   "Walking disability" (Clinical Finding)
+    #   36714126 "Difficulty walking" (Clinical Finding, broadest)
+    # IMPORTANT: SQL file uses device_exposure table — must be updated to query
+    # observation table instead. See outcome_ambulatory_status.sql.
+    # Replaces single Device concept 4240470 "Wheelchair".
+    # Source: phenotype_library/catalog.yaml id=ambulatory_deficit.
 
   - name:    "chronic_pain"
     label:   "Chronic Pain"
@@ -421,10 +444,13 @@ additional_outcomes:
     # is within the broadly vascular/PAD disease concept hierarchy. Wijnand:
     # perioperative CLTI outcome framework. Aitken: CLTI intrudes on all life
     # domains.
-    ancestor_concept_ids: [3654996]   # [vocab query] SNOMED 3654996 "Peripheral arterial disease"
-    # Broad vascular ancestor — captures all PAD subtypes, CLTI, limb ischemia,
-    # graft complications via concept_ancestor rollup. Same concept set used as
-    # exclusion filter in unrelated_readmission (cohort_id 18).
+    ancestor_concept_ids: [317309]   # [catalog: peripheral_arterial_disease — verified 2026-05-14]
+    # SNOMED 399957001 → OMOP 317309 "Peripheral arterial occlusive disease"
+    # 190 standard descendants covering claudication, critical limb ischemia,
+    # rest pain, atherosclerotic occlusion variants, acute peripheral occlusion.
+    # Replaces erroneous 3654996 "Peripheral arterial disease" (different concept).
+    # Same concept used as exclusion filter in unrelated_readmission (cohort_id 18).
+    # Source: phenotype_library/catalog.yaml id=peripheral_arterial_disease.
 
   - name:    "unrelated_readmission"
     label:   "Non-vascular Readmission"
@@ -437,10 +463,10 @@ additional_outcomes:
     # (cohort_id 17) as the exclusion set — build related_readmission first.
     # Byrnes: comorbidity burden in PAD. Smolderen: patients recognize lifelong
     # disease management burden.
-    ancestor_concept_ids: [3654996]   # [vocab query] SNOMED 3654996 "Peripheral arterial disease"
-    # Same vascular concept set as related_readmission (cohort_id 17) — applied
-    # here as an EXCLUSION filter. Visits with NO condition in this hierarchy
-    # are captured as unrelated readmissions.
+    ancestor_concept_ids: [317309]   # [catalog: peripheral_arterial_disease — verified 2026-05-14]
+    # OMOP 317309 "Peripheral arterial occlusive disease" — same concept as
+    # related_readmission (cohort_id 17), applied here as an EXCLUSION filter.
+    # Visits with NO condition in this hierarchy are captured as unrelated readmissions.
 
   - name:    "non_home_discharge"
     label:   "Non-home Discharge (SNF/Rehab/LTAC)"
