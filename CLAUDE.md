@@ -1,51 +1,33 @@
-# Workspace Instructions
+# pad-ler-pco-desc — CLAUDE Instructions (Local Wrapper)
 
-This analysis folder inherits shared AI coding instructions from:
+Shared baseline (applies first):
 
 - `../CLAUDE.md`
 
-Use the workspace-level file as canonical guidance for Claude Code and other assistants.
-
 ## Local Overrides
+
+- Study design: **descriptive / cohort characterization** — characterize post-operative
+  complications after lower extremity revascularization in PAD patients.
+- Primary HADES packages: `FeatureExtraction`, `CohortDiagnostics` (see Rule 2 —
+  package selection). This is descriptive only; no model training or causal estimation.
+- Repo is **private**.
 
 ### Version Control Routing
 
-This repo is a **git submodule** of the workspace root (`omop-dev-workspace`). It has its own independent remote.
+This repo is an independent repository that lives inside the workspace folder but is not a
+submodule of the workspace root.
 
 | Remote | URL | What to push |
 |--------|-----|-------------|
-| `origin` | `https://github.com/adam-mdmph/synthea-omop-template.git` | Full repository (`git push origin main`) |
+| `origin` | `https://github.com/adam-mdmph/pad-ler-pco-desc.git` | Full repository |
 
-**Submodule rule:** after committing and pushing changes here, also update the submodule pointer in the workspace root repo:
+Follow the workspace branch strategy: commit and push to your personal working branch
+(`adam-mdmph`), then open a PR into `main`. Never push directly to `main`.
 
 ```bash
-# From /workspace (root repo)
-git add synthea-omop-template
-git commit -m "chore: update synthea-omop-template submodule pointer"
-git push origin main
+git push origin adam-mdmph   # then open a PR into main
 ```
 
-### Daily Sync Routine
-
-When running the repository sync agent (comparing analysis repos against this template), **do not use a hardcoded repo list**. Instead, auto-discover repos at runtime:
-
-1. Locate the workspace root — the parent directory of this repo:
-   ```bash
-   WORKSPACE_ROOT="$(git -C . rev-parse --show-toplevel)/.."
-   ```
-2. Find all sibling directories whose names match `pad-*`:
-   ```bash
-   find "$WORKSPACE_ROOT" -maxdepth 1 -type d -name 'pad-*' | sort
-   ```
-   Or use the helper script:
-   ```bash
-   bash scripts/list_analysis_repos.sh
-   ```
-3. For each discovered directory, read its GitHub remote from git:
-   ```bash
-   git -C "$REPO_DIR" remote get-url origin
-   ```
-4. Compare the `main` branch of each discovered repo against this template's `main` branch.
-5. Apply the file-scope rules (PROPAGATE / SKIP paths) defined in the sync agent prompt.
-
-**Naming convention:** analysis repos follow `pad-{study-name-kebab-case}` (e.g. `pad-oler-ssi-val`, `pad-amp-nhd-val`). Any new repo added to the workspace root matching this pattern is automatically included in the next sync run — no prompt editing required.
+GitLab (Duke) routing — if/when added — is handled by
+`workflow/09_build_portable_analysis_bundle.sh` only. Never use `git subtree push` or a
+bare `git push gitlab`.
