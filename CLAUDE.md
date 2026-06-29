@@ -22,10 +22,11 @@ submodule of the workspace root.
 | `origin` | `https://github.com/adam-mdmph/pad-ler-pco-desc.git` | Full repository |
 
 Follow the workspace branch strategy: commit and push to your personal working branch
-(`adam-mdmph`), then open a PR into `main`. Never push directly to `main`.
+(`$BRANCH` = your GitHub username), then open a PR into `main`. Never push directly to `main`.
 
 ```bash
-git push origin adam-mdmph   # then open a PR into main
+BRANCH=$(gh api user --jq .login)
+git push origin "$BRANCH"   # then open a PR into main
 ```
 
 GitLab (Duke) routing — if/when added — is handled by
