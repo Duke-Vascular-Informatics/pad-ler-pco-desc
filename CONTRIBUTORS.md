@@ -9,7 +9,7 @@ CRediT roles follow the [NISO CRediT taxonomy](https://credit.niso.org/).
 ## Adam P. Johnson, MD, MPH
 
 **Affiliations:**
-- Duke University School of Medicine, Durham, NC, US
+- Duke University School of Medicine, Department of Surgery, Durham, NC, US
 - Durham VA Medical Center, Durham, NC, US
 
 **Contact:** adam.johnson@duke.edu  
