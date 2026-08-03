@@ -19,7 +19,7 @@ submodule of the workspace root.
 
 | Remote | URL | What to push |
 |--------|-----|-------------|
-| `origin` | `https://github.com/adam-mdmph/pad-ler-pco-desc.git` | Full repository |
+| `origin` | `https://github.com/Duke-Vascular-Informatics/pad-ler-pco-desc.git` | Full repository |
 
 Follow the workspace branch strategy: commit and push to your personal working branch
 (`$BRANCH` = your GitHub username), then open a PR into `main`. Never push directly to `main`.
