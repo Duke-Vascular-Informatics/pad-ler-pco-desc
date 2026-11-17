@@ -79,6 +79,7 @@ Strategus::execute(analysisSpecifications = analysisSpecifications,
 # output/report_inputs/ for the sibling pad-ler-pco-desc-report repo. No DB access.
 source("R/extract_index_dates.R")
 source("R/extract_excluded_followup.R")
+source("R/extract_vascular_followup.R")
 source("R/extract_report_inputs.R")
 extract_report_inputs(results_dir = file.path(outputLocation, databaseName),
                       output_dir = "output", min_cell_count = minCellCount)
@@ -91,5 +92,13 @@ extract_index_dates(connectionDetails = connectionDetails, workDatabaseSchema = 
 extract_excluded_followup(connectionDetails = connectionDetails, cdmDatabaseSchema = cdmDatabaseSchema,
                           workDatabaseSchema = workDatabaseSchema, cohortTable = cohortTableName,
                           excludedIds = 9100361:9100365, output_dir = "output", minCellCount = minCellCount)
+
+# Who followed these patients up: no documented visit (lost by the system) vs visits but none with a vascular surgery
+# provider (lost by the vascular team), for the analyzed patients and for the excluded ones lost before the data cut-off.
+extract_vascular_followup(connectionDetails = connectionDetails, cdmDatabaseSchema = cdmDatabaseSchema,
+                          workDatabaseSchema = workDatabaseSchema, cohortTable = cohortTableName,
+                          indexIds = 9100301:9100305, excludedIds = 9100361:9100365,
+                          vascularSpecialtyConceptIds = 38004496,   # [vocab query] Medicare Specialty "Vascular Surgery" (catalog provider_specialty_vascular_surgery)
+                          output_dir = "output", minCellCount = minCellCount)
 
 message("[run] Complete. Results: ", file.path(outputLocation, databaseName, "strategusOutput"))
