@@ -77,8 +77,13 @@ Strategus::execute(analysisSpecifications = analysisSpecifications,
 # ---- Extract report inputs ---------------------------------------------------
 # Copies Strategus's own aggregate (minCellCount-suppressed) CSVs into
 # output/report_inputs/ for the sibling pad-ler-pco-desc-report repo. No DB access.
+source("R/extract_index_dates.R")
 source("R/extract_report_inputs.R")
 extract_report_inputs(results_dir = file.path(outputLocation, databaseName),
                       output_dir = "output", min_cell_count = minCellCount)
+# The one small aggregate query: first/last index-procedure date per index cohort (study period for the report).
+extract_index_dates(connectionDetails = connectionDetails, workDatabaseSchema = workDatabaseSchema,
+                    cohortTable = cohortTableName, cohortIds = c(9100301, 9100302, 9100303, 9100304, 9100305),
+                    output_dir = "output", minCellCount = minCellCount)
 
 message("[run] Complete. Results: ", file.path(outputLocation, databaseName, "strategusOutput"))

@@ -16,6 +16,11 @@
 #     work, non-home discharge (hand-authored SQL -> circe escape hatch), and the
 #     related/unrelated readmission split.
 #
+# ELIGIBILITY (added 2026-11-17): every index cohort requires 365 d prior observation AND (>= 365 d observation after
+#   the index date OR death within 365 d). Patients lost to follow-up alive before day 365 are excluded; early deaths are
+#   kept (circe inclusion rule; validated against direct SQL on the synthetic CDM). Loss to follow-up inside the 365-day
+#   window is therefore zero by construction, and death is handled as a competing event via the composite cohorts.
+#
 # INPUTS   inst/Cohorts.csv, inst/cohorts/<id>.json, inst/sql/sql_server/<id>.sql
 # OUTPUT   inst/padLerPcoDescAnalysisSpecification.json (read by StrategusCodeToRun.R)
 #
@@ -51,7 +56,11 @@ if (any(duplicated(cohortDefinitionSet$cohortId))) stop("*** duplicate cohort ID
 
 targetIds  <- c(9100301L, 9100302L, 9100303L, 9100304L, 9100305L)
 outcomeIds <- c(9100310L:9100323L)   # contiguous block, all authored in this repo
-stopifnot(all(c(targetIds, outcomeIds) %in% cohortDefinitionSet$cohortId))
+# Competing-mortality composites: "<outcome> or death" for each outcome except death itself (id = outcome id + 30).
+# They feed CohortIncidence ONLY (not Characterization/Diagnostics): persons who died WITHOUT the outcome in a window
+# = persons with (outcome or death) - persons with the outcome, at the same clean window. See inst/Cohorts.csv.
+compositeIds <- setdiff(outcomeIds, 9100310L) + 30L
+stopifnot(all(c(targetIds, outcomeIds, compositeIds) %in% cohortDefinitionSet$cohortId))
 
 # Time-at-risk windows after the index procedure (day 0 = index, so day 1 onward
 # excludes the index procedure itself). 30d = standard perioperative window.
@@ -107,6 +116,16 @@ outcomeList <- cohortDefinitionSet %>%
   left_join(outcomeCleanWindow, by = "outcomeCohortId")
 stopifnot(!anyNA(outcomeList$cleanWindow))
 
+# CohortIncidence outcomes = the 14 outcomes + 13 composites; a composite uses the SAME clean window as its outcome so
+# both are evaluated on the same at-risk population (otherwise the subtraction above would be meaningless).
+compositeList <- cohortDefinitionSet %>%
+  filter(.data$cohortId %in% compositeIds) %>%
+  transmute(outcomeCohortId = cohortId, outcomeCohortName = cohortName, baseId = cohortId - 30L) %>%
+  left_join(select(outcomeList, baseId = outcomeCohortId, cleanWindow), by = "baseId") %>%
+  select(-baseId)
+stopifnot(!anyNA(compositeList$cleanWindow))
+ciOutcomeList <- bind_rows(outcomeList, compositeList)
+
 # ==============================================================================
 # 2. CohortGenerator
 # ==============================================================================
@@ -159,9 +178,9 @@ characterizationSpecs <- ch$createModuleSpecifications(
 ci <- CohortIncidenceModule$new()
 targetList <- lapply(targetIds, function(id) CohortIncidence::createCohortRef(
   id = id, name = cohortDefinitionSet$cohortName[cohortDefinitionSet$cohortId == id]))
-outcomeDefs <- lapply(seq_len(nrow(outcomeList)), function(i) CohortIncidence::createOutcomeDef(
-  id = i, name = outcomeList$outcomeCohortName[i],
-  cohortId = outcomeList$outcomeCohortId[i], cleanWindow = outcomeList$cleanWindow[i]))
+outcomeDefs <- lapply(seq_len(nrow(ciOutcomeList)), function(i) CohortIncidence::createOutcomeDef(
+  id = i, name = ciOutcomeList$outcomeCohortName[i],
+  cohortId = ciOutcomeList$outcomeCohortId[i], cleanWindow = ciOutcomeList$cleanWindow[i]))
 tars <- lapply(seq_len(nrow(timeAtRisks)), function(i) CohortIncidence::createTimeAtRiskDef(
   id = i, startWith = gsub("cohort ", "", timeAtRisks$startAnchor[i]),
   endWith = gsub("cohort ", "", timeAtRisks$endAnchor[i]),
@@ -169,7 +188,7 @@ tars <- lapply(seq_len(nrow(timeAtRisks)), function(i) CohortIncidence::createTi
 irDesign <- CohortIncidence::createIncidenceDesign(
   targetDefs = targetList, outcomeDefs = outcomeDefs, tars = tars,
   analysisList = list(CohortIncidence::createIncidenceAnalysis(
-    targets = targetIds, outcomes = seq_len(nrow(outcomeList)), tars = seq_along(tars))),
+    targets = targetIds, outcomes = seq_len(nrow(ciOutcomeList)), tars = seq_along(tars))),
   strataSettings = CohortIncidence::createStrataSettings(byYear = FALSE, byGender = FALSE, byAge = FALSE))  # s8.1
 cohortIncidenceSpecs <- ci$createModuleSpecifications(irDesign = irDesign$toList())
 

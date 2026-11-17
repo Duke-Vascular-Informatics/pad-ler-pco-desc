@@ -15,6 +15,8 @@
 #
 # OUTPUTS (all under <output_dir>/report_inputs/)
 #   agg_cohort_count.csv              CohortGenerator cg_cohort_count.csv
+#   agg_cohort_attrition.csv          CohortGenerator cg_cohort_attrition.csv (eligibility flow; Strategus-censored)
+#   agg_cohort_inclusion.csv          cg_cohort_inclusion.csv (rule names for the flow; no data values)
 #   agg_cohort_names.csv              cohort_definition_id + cohort_name ONLY, taken
 #                                     from cg_cohort_definition.csv (the full file
 #                                     embeds every cohort's JSON and SQL - not copied)
@@ -93,6 +95,8 @@ extract_report_inputs <- function(results_dir = "results/Synthea OMOP",
   }
 
   copy_input(file.path(cg_dir, "cg_cohort_count.csv"),                  "agg_cohort_count.csv")
+  copy_input(file.path(cg_dir, "cg_cohort_attrition.csv"),              "agg_cohort_attrition.csv")  # eligibility flow (incl. the 365-day follow-up-or-death rule)
+  copy_input(file.path(cg_dir, "cg_cohort_inclusion.csv"),              "agg_cohort_inclusion.csv")  # names of the inclusion rules behind that flow
   copy_input(file.path(c_dir,  "c_target_settings.csv"),                "agg_target_settings.csv")
   copy_input(file.path(c_dir,  "c_attrition.csv"),                      "agg_attrition.csv")
   copy_input(file.path(c_dir,  "c_covariate_ref.csv"),                  "agg_covariate_ref.csv")

@@ -27,6 +27,7 @@ Shared baseline (applies first):
 - PRCC deployment is built by `../duke-prcc-deploy` (never from here). Synthetic dataset: `pad_ler`
   (`pad-ler-synth`, overlay `pad_ler_cdm_shared`).
 - **Outcomes are new-onset** via CohortIncidence `cleanWindow` (per-outcome table `outcomeCleanWindow` in the spec script; 365 d acute, 36500 d chronic, 0 for death/repeat LER/readmission). This deliberately deviates from conventions s9 (`cleanWindow = 0`); do not "fix" it back without asking. `cleanWindow` means "extend each outcome episode forward by N days", not a lookback flag - see `?CohortIncidence::executeAnalysis`. Characterization `outcomeWashoutDays` stays 0.
+- **Eligibility = >= 365 d follow-up OR death within 365 d** (circe inclusion rule on cohorts 9100301-5). Composites 9100341-9100353 ("outcome or death", id = outcome id + 30) feed CohortIncidence only; do not add them to Characterization or Diagnostics. `R/extract_index_dates.R` is the only database query outside Strategus (first/last index date; needs egress approval).
 - Deferred outcomes: CV mortality, wound healing, functional status, return to work, non-home discharge,
   related/unrelated readmission.
 

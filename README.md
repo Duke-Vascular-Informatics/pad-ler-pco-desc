@@ -13,11 +13,16 @@ Companion repos: [`pad-ler-pco-desc-report`](https://github.com/Duke-Vascular-In
 ## Cohorts (`inst/Cohorts.csv`, circe JSON in `inst/cohorts/`, ids from the reserved local block)
 | ids | Role |
 |---|---|
-| 9100301 | LER index (first open or endovascular LER, age >= 18, 365 d prior observation) |
+| 9100301 | LER index (first open or endovascular LER, age >= 18, 365 d prior observation, and **>= 365 d follow-up OR death within 365 d**) |
 | 9100302-9100305 | Partition of 9100301: open (OLER + SUPRA-OLER) / endovascular only / hybrid / unspecified modality (umbrella codes only) |
+| 9100341-9100353 | "Outcome or death" composites (one per outcome except death; CohortIncidence only) used to count deaths WITHOUT each outcome |
 | 9100310-9100323 | Outcomes: all-cause death, MI, stroke, heart failure, VTE, SSI, wound dehiscence, major/minor amputation, repeat LER, inpatient readmission, depression, chronic pain, impaired ambulation |
 
 Outcomes are **new-onset** (added 2026-11-17): CohortIncidence `cleanWindow` removes a patient from an outcome's at-risk population if the outcome occurred before the index procedure - 365 days for acute events (MI, stroke, VTE, SSI, dehiscence, amputations), any recorded history for chronic conditions (heart failure, depression, chronic pain, impaired ambulation), none for death / repeat LER / readmission. The lookbacks are the `outcomeCleanWindow` table in `CreateStrategusAnalysisSpecification.R`; at-risk N therefore differs by outcome. This deviates from conventions s9 on purpose.
+
+**Follow-up and mortality (added 2026-11-17):** every index cohort requires >= 365 days of observation after the index date OR death within 365 days (circe inclusion rule, validated against direct SQL on the synthetic CDM). Patients lost to follow-up alive before day 365 are excluded, so loss to follow-up inside the window is zero by construction and early deaths are kept. Death is a competing event: persons who died WITHOUT an outcome in a window = persons with (outcome or death) minus persons with the outcome (the composites share the outcome's clean window). This yields proportions, not Kaplan-Meier / cumulative-incidence estimates.
+
+**Study period:** no calendar restriction. `R/extract_index_dates.R` is the one small aggregate query (first/last `cohort_start_date` per index cohort -> `report_inputs/agg_index_dates.csv`; one patient's procedure date, so egress review must approve it; NA below the small-cell threshold).
 
 Concept sets are the authoritative `[DVI]` ATLAS sets (Rule 1, Tier 1b). Deferred legacy outcomes (not ported):
 cardiovascular mortality, wound healing, functional-status decline, return to work, non-home discharge
