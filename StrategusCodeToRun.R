@@ -78,6 +78,7 @@ Strategus::execute(analysisSpecifications = analysisSpecifications,
 # Copies Strategus's own aggregate (minCellCount-suppressed) CSVs into
 # output/report_inputs/ for the sibling pad-ler-pco-desc-report repo. No DB access.
 source("R/extract_index_dates.R")
+source("R/extract_excluded_followup.R")
 source("R/extract_report_inputs.R")
 extract_report_inputs(results_dir = file.path(outputLocation, databaseName),
                       output_dir = "output", min_cell_count = minCellCount)
@@ -85,5 +86,10 @@ extract_report_inputs(results_dir = file.path(outputLocation, databaseName),
 extract_index_dates(connectionDetails = connectionDetails, workDatabaseSchema = workDatabaseSchema,
                     cohortTable = cohortTableName, cohortIds = c(9100301, 9100302, 9100303, 9100304, 9100305),
                     output_dir = "output", minCellCount = minCellCount)
+# Aggregate description of the patients excluded for incomplete follow-up (counts, follow-up bins/percentiles,
+# still-under-observation vs lost). No person-level rows leave SQL.
+extract_excluded_followup(connectionDetails = connectionDetails, cdmDatabaseSchema = cdmDatabaseSchema,
+                          workDatabaseSchema = workDatabaseSchema, cohortTable = cohortTableName,
+                          excludedIds = 9100361:9100365, output_dir = "output", minCellCount = minCellCount)
 
 message("[run] Complete. Results: ", file.path(outputLocation, databaseName, "strategusOutput"))
