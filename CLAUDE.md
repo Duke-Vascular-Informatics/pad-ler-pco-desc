@@ -26,6 +26,7 @@ Shared baseline (applies first):
   only copies Strategus's own suppressed CSVs to `output/report_inputs/` and opens no database connection.
 - PRCC deployment is built by `../duke-prcc-deploy` (never from here). Synthetic dataset: `pad_ler`
   (`pad-ler-synth`, overlay `pad_ler_cdm_shared`).
+- **Outcomes are new-onset** via CohortIncidence `cleanWindow` (per-outcome table `outcomeCleanWindow` in the spec script; 365 d acute, 36500 d chronic, 0 for death/repeat LER/readmission). This deliberately deviates from conventions s9 (`cleanWindow = 0`); do not "fix" it back without asking. `cleanWindow` means "extend each outcome episode forward by N days", not a lookback flag - see `?CohortIncidence::executeAnalysis`. Characterization `outcomeWashoutDays` stays 0.
 - Deferred outcomes: CV mortality, wound healing, functional status, return to work, non-home discharge,
   related/unrelated readmission.
 

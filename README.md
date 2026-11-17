@@ -17,6 +17,8 @@ Companion repos: [`pad-ler-pco-desc-report`](https://github.com/Duke-Vascular-In
 | 9100302-9100305 | Partition of 9100301: open (OLER + SUPRA-OLER) / endovascular only / hybrid / unspecified modality (umbrella codes only) |
 | 9100310-9100323 | Outcomes: all-cause death, MI, stroke, heart failure, VTE, SSI, wound dehiscence, major/minor amputation, repeat LER, inpatient readmission, depression, chronic pain, impaired ambulation |
 
+Outcomes are **new-onset** (added 2026-11-17): CohortIncidence `cleanWindow` removes a patient from an outcome's at-risk population if the outcome occurred before the index procedure - 365 days for acute events (MI, stroke, VTE, SSI, dehiscence, amputations), any recorded history for chronic conditions (heart failure, depression, chronic pain, impaired ambulation), none for death / repeat LER / readmission. The lookbacks are the `outcomeCleanWindow` table in `CreateStrategusAnalysisSpecification.R`; at-risk N therefore differs by outcome. This deviates from conventions s9 on purpose.
+
 Concept sets are the authoritative `[DVI]` ATLAS sets (Rule 1, Tier 1b). Deferred legacy outcomes (not ported):
 cardiovascular mortality, wound healing, functional-status decline, return to work, non-home discharge
 (needs hand-authored SQL / discharge disposition), related vs unrelated readmission. Their original SQL is in

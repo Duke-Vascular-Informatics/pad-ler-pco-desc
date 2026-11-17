@@ -281,49 +281,49 @@
               "id": 2,
               "name": "[DVI] PCO Myocardial infarction",
               "cohortId": 9100311,
-              "cleanWindow": 0
+              "cleanWindow": 365
             },
             {
               "id": 3,
               "name": "[DVI] PCO Stroke",
               "cohortId": 9100312,
-              "cleanWindow": 0
+              "cleanWindow": 365
             },
             {
               "id": 4,
               "name": "[DVI] PCO Heart failure",
               "cohortId": 9100313,
-              "cleanWindow": 0
+              "cleanWindow": 36500
             },
             {
               "id": 5,
               "name": "[DVI] PCO Venous thromboembolism (DVT/PE)",
               "cohortId": 9100314,
-              "cleanWindow": 0
+              "cleanWindow": 365
             },
             {
               "id": 6,
               "name": "[DVI] PCO Surgical site infection",
               "cohortId": 9100315,
-              "cleanWindow": 0
+              "cleanWindow": 365
             },
             {
               "id": 7,
               "name": "[DVI] PCO Wound dehiscence",
               "cohortId": 9100316,
-              "cleanWindow": 0
+              "cleanWindow": 365
             },
             {
               "id": 8,
               "name": "[DVI] PCO Major lower extremity amputation",
               "cohortId": 9100317,
-              "cleanWindow": 0
+              "cleanWindow": 365
             },
             {
               "id": 9,
               "name": "[DVI] PCO Minor lower extremity amputation",
               "cohortId": 9100318,
-              "cleanWindow": 0
+              "cleanWindow": 365
             },
             {
               "id": 10,
@@ -341,19 +341,19 @@
               "id": 12,
               "name": "[DVI] PCO Depression",
               "cohortId": 9100321,
-              "cleanWindow": 0
+              "cleanWindow": 36500
             },
             {
               "id": 13,
               "name": "[DVI] PCO Chronic pain",
               "cohortId": 9100322,
-              "cleanWindow": 0
+              "cleanWindow": 36500
             },
             {
               "id": 14,
               "name": "[DVI] PCO Impaired ambulation",
               "cohortId": 9100323,
-              "cleanWindow": 0
+              "cleanWindow": 36500
             }
           ],
           "timeAtRiskDefs": [

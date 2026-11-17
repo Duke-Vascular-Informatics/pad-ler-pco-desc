@@ -63,9 +63,49 @@ timeAtRisks <- tibble(
   endAnchor       = rep("cohort start", 3)
 )
 
+# ---- Prior-history exclusion ("new-onset" outcomes) ---------------------------------------------
+# DELIBERATE DEVIATION from conventions s9 (cleanWindow = 0). s9 is right for a descriptive "what share of
+# this cohort had X" table; this study instead reports NEW-ONSET events, so a patient who already had the
+# outcome before the index procedure must not be counted as a postoperative event nor stay in the at-risk
+# denominator. CohortIncidence implements this through cleanWindow: each outcome episode is extended
+# forward by cleanWindow days, the overlap with the time-at-risk is removed, and a person needs >= 1 day of
+# time at risk left to be counted at risk (see ?CohortIncidence::executeAnalysis). So a prior outcome within
+# cleanWindow days of the TAR start (day 1) removes that person from that outcome's analysis. The cohort
+# definitions themselves are unchanged (event cohorts, Limit All).
+#   365   acute events: an earlier episode within a year is treated as carry-over / follow-up coding, but an
+#         event after a year free of it is a genuinely new event (e.g. a new MI years after an old one).
+#   36500 prevalent/chronic conditions (~100 years = any recorded history in the observation window):
+#         heart failure, depression, chronic pain, impaired ambulation are new-onset only if never before
+#         recorded. (Not larger: SQL Server DATEADD overflows near 274 years before the 1753 date floor.)
+#   0     events that cannot or should not be washed out: death (once), repeat LER and inpatient
+#         readmission (recurrent by definition; the index procedure/admission is day 0, outside the TAR).
+# The denominator therefore DIFFERS per outcome (PERSONS_AT_RISK is outcome-specific); the report shows the
+# at-risk N in every cell. Characterization's outcomeWashoutDays is left at 0 (its time-to-event output is
+# not used in the report, and it intentionally shows pre-index events).
+outcomeCleanWindow <- tibble::tribble(
+  ~outcomeCohortId, ~cleanWindow,
+  9100310L,         0L,       # all-cause mortality: terminal
+  9100311L,         365L,     # myocardial infarction
+  9100312L,         365L,     # stroke
+  9100313L,         36500L,   # heart failure (chronic)
+  9100314L,         365L,     # venous thromboembolism
+  9100315L,         365L,     # surgical site infection
+  9100316L,         365L,     # wound dehiscence
+  9100317L,         365L,     # major lower extremity amputation
+  9100318L,         365L,     # minor lower extremity amputation
+  9100319L,         0L,       # repeat LER: recurrent by definition
+  9100320L,         0L,       # inpatient readmission: recurrent by definition
+  9100321L,         36500L,   # depression (chronic)
+  9100322L,         36500L,   # chronic pain (chronic)
+  9100323L,         36500L    # impaired ambulation (chronic)
+)
+stopifnot(setequal(outcomeCleanWindow$outcomeCohortId, outcomeIds))
+
 outcomeList <- cohortDefinitionSet %>%
   filter(.data$cohortId %in% outcomeIds) %>%
-  transmute(outcomeCohortId = cohortId, outcomeCohortName = cohortName, cleanWindow = 0)  # s9
+  transmute(outcomeCohortId = cohortId, outcomeCohortName = cohortName) %>%
+  left_join(outcomeCleanWindow, by = "outcomeCohortId")
+stopifnot(!anyNA(outcomeList$cleanWindow))
 
 # ==============================================================================
 # 2. CohortGenerator
