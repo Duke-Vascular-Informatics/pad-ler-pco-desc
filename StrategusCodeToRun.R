@@ -1,0 +1,77 @@
+# =============================================================================
+# StrategusCodeToRun.R — DEVCONTAINER runner (synthetic pre-flight, NOT Duke)
+#
+# Purpose: run inst/padLerPcoDescAnalysisSpecification.json (the five LER index
+#          cohorts + CohortDiagnostics Table 1) against the pad-ler-synth CDM
+#          overlay `pad_ler_cdm_shared` in the omop-dev dev container.
+# Synthetic row counts are pipeline checks, never study results. The real run
+# happens on Duke PRCC via the bundle built by ../duke-prcc-deploy (not from here).
+#
+# Prerequisites: dev container; renv restored (Strategus 1.5.0, Characterization
+#   3.0.1 patch per STRATEGUS_CONVENTIONS s1.1); `Rscript scripts/render_cohort_sql.R`
+#   then `Rscript CreateStrategusAnalysisSpecification.R`.
+# Usage: docker exec -e IN_DEV_CONTAINER=true -w /workspace/pad-ler-pco-desc \
+#          omop_dev-devcontainer-1 Rscript StrategusCodeToRun.R
+# =============================================================================
+library(Strategus)
+Sys.setenv("_JAVA_OPTIONS" = "-Xmx4g")  # FeatureExtraction/Andromeda need heap headroom
+Sys.setenv("VROOM_THREADS" = 1)
+Sys.setenv(DATABASECONNECTOR_JAR_FOLDER = file.path(getwd(), "drivers", "jdbc-runtime"))
+
+
+# ========== START OF SITE INPUTS =============================================
+
+# Two-part "database.schema" form required — on this SQL Server instance,
+# CohortGenerator misreads a bare schema name as the database name otherwise.
+# The CDM schema defaults to the view-overlay pad_ler_cdm_shared, which
+# unifies the pad_ler synthetic clinical tables with the shared omop_vocab
+# (Strategus::createCdmExecutionSettings has no separate vocabulary-schema arg).
+cdmDatabaseSchema  <- paste0(Sys.getenv("OMOP_DATABASE"), ".",
+                             Sys.getenv("OMOP_CDM_SCHEMA_OVERRIDE", unset = "pad_ler_cdm_shared"))
+workDatabaseSchema <- paste0(Sys.getenv("OMOP_DATABASE"), ".",
+                             Sys.getenv("OMOP_RESULTS_SCHEMA_OVERRIDE", unset = "pad_ler_ldl_desc_results"))
+
+databaseName    <- Sys.getenv("OMOP_CDM_DATABASE_NAME", unset = "DevContainerSyntheaPadLer")
+outputLocation  <- file.path(getwd(), "results")   # gitignored
+minCellCount    <- 5
+cohortTableName <- "pad_ler_pco_desc"  # unique across studies sharing the results schema
+
+connectionDetails <- DatabaseConnector::createConnectionDetails(
+  dbms     = "sql server",
+  server   = Sys.getenv("OMOP_SERVER", unset = Sys.getenv("MSSQL_HOST", unset = "mssql_dev")),
+  user     = Sys.getenv("MSSQL_USER", unset = "sa"),
+  password = Sys.getenv("MSSQL_SA_PASSWORD"),
+  extraSettings = paste0(
+    "database=", Sys.getenv("OMOP_DATABASE"),
+    ";trustServerCertificate=true",
+    ";portNumber=", Sys.getenv("MSSQL_PORT", unset = "1433"),
+    ";socketTimeout=0",
+    ";queryTimeout=0"
+  )
+)
+
+# Connection smoke test — fail fast with a clear message before Strategus starts.
+conn <- DatabaseConnector::connect(connectionDetails)
+DatabaseConnector::querySql(conn, "SELECT 1 AS ok;")
+DatabaseConnector::disconnect(conn)
+message("Connection preflight passed: ", databaseName)
+specPath <- "inst/padLerPcoDescAnalysisSpecification.json"
+if (!file.exists(specPath)) stop("*** ", specPath, " not found. Run CreateStrategusAnalysisSpecification.R first ***")
+analysisSpecifications <- ParallelLogger::loadSettingsFromJson(fileName = specPath)
+
+dir.create(file.path(outputLocation, databaseName), recursive = TRUE, showWarnings = FALSE)
+executionSettings <- Strategus::createCdmExecutionSettings(
+  workDatabaseSchema = workDatabaseSchema,
+  cdmDatabaseSchema  = cdmDatabaseSchema,
+  cohortTableNames   = CohortGenerator::getCohortTableNames(cohortTable = cohortTableName),
+  workFolder         = file.path(outputLocation, databaseName, "strategusWork"),
+  resultsFolder      = file.path(outputLocation, databaseName, "strategusOutput"),
+  minCellCount       = minCellCount
+)
+ParallelLogger::saveSettingsToJson(executionSettings, file.path(outputLocation, databaseName, "executionSettings.json"))
+
+Strategus::execute(analysisSpecifications = analysisSpecifications,
+                   executionSettings      = executionSettings,
+                   connectionDetails      = connectionDetails)
+
+message("[run] Complete. Results: ", file.path(outputLocation, databaseName, "strategusOutput"))
