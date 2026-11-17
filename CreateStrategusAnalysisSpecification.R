@@ -4,29 +4,34 @@
 # PURPOSE
 #   Build the Strategus (v1.5.0) analysis specification for pad-ler-pco-desc:
 #   descriptive characterization of perioperative complications (PCO) after
-#   lower extremity revascularization (LER). FIRST SLICE ONLY: the five LER
-#   index cohorts (all / open / endovascular / hybrid / unspecified modality)
-#   and a Table 1 (baseline characterization) for each. The PCO OUTCOME
-#   cohorts (legacy cohorts/outcome_*.sql) are NOT yet ported - see
-#   TODO [OUTCOMES] below.
+#   lower extremity revascularization (LER).
+#     - 5 LER index cohorts: all / open (OLER + SUPRA-OLER) / endovascular only /
+#       hybrid / unspecified modality (302-305 partition 301)
+#     - 14 PCO outcome cohorts (ported from legacy cohorts/outcome_*.sql, concept
+#       sets taken from the authoritative [DVI] ATLAS sets, Rule 1 Tier 1b)
+#     - Table 1 (Characterization target baseline + CohortDiagnostics),
+#       cumulative incidence at 30 / 90 / 365 days (CohortIncidence)
+#   DEFERRED legacy outcomes (NOT ported, see inst/Cohorts.csv notes / README):
+#     cardiovascular mortality, wound healing, functional status decline, return to
+#     work, non-home discharge (hand-authored SQL -> circe escape hatch), and the
+#     related/unrelated readmission split.
 #
 # INPUTS   inst/Cohorts.csv, inst/cohorts/<id>.json, inst/sql/sql_server/<id>.sql
 # OUTPUT   inst/padLerPcoDescAnalysisSpecification.json (read by StrategusCodeToRun.R)
 #
-# PIPELINE
-#   0  scripts/render_cohort_sql.R   -> inst/sql/sql_server/*.sql
-#   1  THIS SCRIPT                   -> inst/padLerPcoDescAnalysisSpecification.json
-#   2  StrategusCodeToRun.R          -> Strategus::execute()
+# PIPELINE  0 scripts/render_cohort_sql.R -> 1 THIS SCRIPT -> 2 StrategusCodeToRun.R
 #
-# BEFORE EDITING: read docs/STRATEGUS_CONVENTIONS.md in strategus-study-template.
+# BEFORE EDITING: read docs/STRATEGUS_CONVENTIONS.md (strategus-study-template).
 #   Characterization 3.0.1 needs the attr_reason VARCHAR(200) patch after every
-#   renv::restore() (conventions s1.1). Exactly ONE CharacterizationModule
-#   specification (s2.2). includeRiskFactors/Dechallenge/CaseSeries stay FALSE (s2).
+#   renv::restore() (s1.1). Exactly ONE CharacterizationModule specification (s2.2);
+#   includeRiskFactors/Dechallenge/CaseSeries stay FALSE (s2).
 #
-# COHORT ROLES (all in the reserved local id block, conventions s6; ledger row
-#   for 9100301-9100399 must be claimed in the template's conventions s6.1):
-#   9100301 all LER index; 9100302 open (OLER + SUPRA-OLER); 9100303 endovascular
-#   only; 9100304 hybrid; 9100305 unspecified modality. 302-305 partition 301.
+# COHORT ID BLOCK 9100301-9100399 (conventions s6; ledger row still to be claimed):
+#   9100301-305 targets; 9100310 all-cause mortality; 9100311 MI; 9100312 stroke;
+#   9100313 heart failure; 9100314 VTE; 9100315 SSI; 9100316 wound dehiscence;
+#   9100317 major amputation; 9100318 minor amputation; 9100319 repeat LER;
+#   9100320 inpatient admission (readmission); 9100321 depression; 9100322 chronic
+#   pain; 9100323 impaired ambulation.
 ################################################################################
 library(dplyr)
 library(Strategus)
@@ -44,14 +49,23 @@ cohortDefinitionSet <- CohortGenerator::getCohortDefinitionSet(
 )
 if (any(duplicated(cohortDefinitionSet$cohortId))) stop("*** duplicate cohort IDs ***")
 
-# Target cohorts: the overall LER index plus its four mutually exclusive subtypes.
-targetIds <- c(9100301L, 9100302L, 9100303L, 9100304L, 9100305L)
-stopifnot(all(targetIds %in% cohortDefinitionSet$cohortId))
+targetIds  <- c(9100301L, 9100302L, 9100303L, 9100304L, 9100305L)
+outcomeIds <- c(9100310L:9100323L)   # contiguous block, all authored in this repo
+stopifnot(all(c(targetIds, outcomeIds) %in% cohortDefinitionSet$cohortId))
 
-# TODO [OUTCOMES]: port the PCO outcome cohorts (30d complications: MI, stroke,
-#   VTE, wound complication, reintervention, amputation, readmission, mortality
-#   ...) from the legacy cohorts/outcome_*.sql per CHECKLIST Path B (triage each
-#   against CIRCE_ESCAPE_HATCH s1 first). Until then this spec is Table-1-only.
+# Time-at-risk windows after the index procedure (day 0 = index, so day 1 onward
+# excludes the index procedure itself). 30d = standard perioperative window.
+timeAtRisks <- tibble(
+  label           = c("1 to 30d", "1 to 90d", "1 to 365d"),
+  riskWindowStart = c(1, 1, 1),
+  startAnchor     = rep("cohort start", 3),
+  riskWindowEnd   = c(30, 90, 365),
+  endAnchor       = rep("cohort start", 3)
+)
+
+outcomeList <- cohortDefinitionSet %>%
+  filter(.data$cohortId %in% outcomeIds) %>%
+  transmute(outcomeCohortId = cohortId, outcomeCohortName = cohortName, cleanWindow = 0)  # s9
 
 # ==============================================================================
 # 2. CohortGenerator
@@ -61,40 +75,73 @@ cohortDefinitionShared <- cg$createCohortSharedResourceSpecifications(cohortDefi
 cohortGeneratorSpecs   <- cg$createModuleSpecifications(generateStats = TRUE)
 
 # ==============================================================================
-# 3. CohortDiagnostics (analytic cohorts only; s3: inclusion stats stay FALSE)
+# 3. CohortDiagnostics (analytic cohorts only; s3)
 # ==============================================================================
 cd <- CohortDiagnosticsModule$new()
 cohortDiagnosticsSpecs <- cd$createModuleSpecifications(
-  cohortIds                         = targetIds,
+  cohortIds                         = c(targetIds, outcomeIds),
   runInclusionStatistics            = FALSE,  # s3 - schemas containing a backslash break it
   runIncludedSourceConcepts         = TRUE,
   runOrphanConcepts                 = TRUE,
   runBreakdownIndexEvents           = TRUE,   # shows which codes drive each index cohort
   runVisitContext                   = TRUE,
-  runIncidenceRate                  = FALSE,  # redundant with CohortIncidence once outcomes exist
+  runIncidenceRate                  = FALSE,  # CohortIncidence covers this
   runCohortRelationship             = TRUE,
-  runTemporalCohortCharacterization = TRUE,   # Table 1 source for this slice (5 cohorts only; s3.1 warns it is the slowest step)
+  runTemporalCohortCharacterization = FALSE,  # s3.1 - slowest sub-analysis; Characterization gives Table 1
   minCharacterizationMean           = 0.01
 )
 
 # ==============================================================================
-# 4. Characterization: DEFERRED until outcomes exist
+# 4. Characterization: ONE specification (s2.2). Table 1 = target baseline.
 # ==============================================================================
-# CharacterizationModule 3.0.1 cannot be built with zero outcomes (it requires
-# outcomeIds and outcomeWashoutDays of equal, non-zero length - confirmed
-# 2026-11-16), and a placeholder outcome would emit meaningless rows. Table 1 for
-# this slice therefore comes from CohortDiagnostics' temporal characterization
-# (section 3). TODO [OUTCOMES]: once the PCO outcome cohorts exist add exactly ONE
-# CharacterizationModule specification (conventions s2.2) with
-# includeTargetBaseline = TRUE and includeRiskFactors/Dechallenge/CaseSeries = FALSE.
+ch <- CharacterizationModule$new()
+characterizationSpecs <- ch$createModuleSpecifications(
+  targetIds                     = targetIds,
+  outcomeIds                    = outcomeList$outcomeCohortId,
+  minPriorObservation           = 0,
+  outcomeWashoutDays            = rep(0, nrow(outcomeList)),
+  riskWindowStart               = timeAtRisks$riskWindowStart,
+  startAnchor                   = timeAtRisks$startAnchor,
+  riskWindowEnd                 = timeAtRisks$riskWindowEnd,
+  endAnchor                     = timeAtRisks$endAnchor,
+  minCharacterizationMean       = 0.01,
+  includeTargetBaseline         = TRUE,
+  includeTimeToEvent            = TRUE,       # all outcomes are circe cohorts, none hand-authored (s3.2)
+  includeRiskFactors            = FALSE,      # s2 - SQL Server IFNULL bug
+  includeDechallengeRechallenge = FALSE,      # s2
+  includeCaseSeries             = FALSE       # s2
+)
 
 # ==============================================================================
-# 5. Assemble and save
+# 5. CohortIncidence: cumulative incidence per target x outcome x TAR
+#    NOTE s8: CohortIncidenceModule does not censor at death/observation end.
+# ==============================================================================
+ci <- CohortIncidenceModule$new()
+targetList <- lapply(targetIds, function(id) CohortIncidence::createCohortRef(
+  id = id, name = cohortDefinitionSet$cohortName[cohortDefinitionSet$cohortId == id]))
+outcomeDefs <- lapply(seq_len(nrow(outcomeList)), function(i) CohortIncidence::createOutcomeDef(
+  id = i, name = outcomeList$outcomeCohortName[i],
+  cohortId = outcomeList$outcomeCohortId[i], cleanWindow = outcomeList$cleanWindow[i]))
+tars <- lapply(seq_len(nrow(timeAtRisks)), function(i) CohortIncidence::createTimeAtRiskDef(
+  id = i, startWith = gsub("cohort ", "", timeAtRisks$startAnchor[i]),
+  endWith = gsub("cohort ", "", timeAtRisks$endAnchor[i]),
+  startOffset = timeAtRisks$riskWindowStart[i], endOffset = timeAtRisks$riskWindowEnd[i]))
+irDesign <- CohortIncidence::createIncidenceDesign(
+  targetDefs = targetList, outcomeDefs = outcomeDefs, tars = tars,
+  analysisList = list(CohortIncidence::createIncidenceAnalysis(
+    targets = targetIds, outcomes = seq_len(nrow(outcomeList)), tars = seq_along(tars))),
+  strataSettings = CohortIncidence::createStrataSettings(byYear = FALSE, byGender = FALSE, byAge = FALSE))  # s8.1
+cohortIncidenceSpecs <- ci$createModuleSpecifications(irDesign = irDesign$toList())
+
+# ==============================================================================
+# 6. Assemble and save
 # ==============================================================================
 analysisSpecifications <- Strategus::createEmptyAnalysisSpecifications() |>
   Strategus::addSharedResources(cohortDefinitionShared) |>
   Strategus::addModuleSpecifications(cohortGeneratorSpecs) |>
-  Strategus::addModuleSpecifications(cohortDiagnosticsSpecs)
+  Strategus::addModuleSpecifications(cohortDiagnosticsSpecs) |>
+  Strategus::addModuleSpecifications(characterizationSpecs) |>
+  Strategus::addModuleSpecifications(cohortIncidenceSpecs)
 
 ParallelLogger::saveSettingsToJson(analysisSpecifications,
   file.path("inst", paste0(studyName, "AnalysisSpecification.json")))
