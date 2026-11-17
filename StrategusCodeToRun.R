@@ -74,4 +74,11 @@ Strategus::execute(analysisSpecifications = analysisSpecifications,
                    executionSettings      = executionSettings,
                    connectionDetails      = connectionDetails)
 
+# ---- Extract report inputs ---------------------------------------------------
+# Copies Strategus's own aggregate (minCellCount-suppressed) CSVs into
+# output/report_inputs/ for the sibling pad-ler-pco-desc-report repo. No DB access.
+source("R/extract_report_inputs.R")
+extract_report_inputs(results_dir = file.path(outputLocation, databaseName),
+                      output_dir = "output", min_cell_count = minCellCount)
+
 message("[run] Complete. Results: ", file.path(outputLocation, databaseName, "strategusOutput"))
