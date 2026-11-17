@@ -131,10 +131,15 @@ extract_report_inputs <- function(results_dir = "results/Synthea OMOP",
     message("[extract] missing (skipped): database_meta_data.csv")
   }
 
+  # Minimum prior observation required of index patients, read from the index cohort's own definition so the report
+  # states the rule actually applied (0 = no minimum; changed from 365 on 2026-11-17). NA if the JSON is not found.
+  prior_days <- tryCatch(as.integer(jsonlite::fromJSON("inst/cohorts/9100301.json", simplifyVector = FALSE)$PrimaryCriteria$ObservationWindow$PriorDays),
+                         error = function(e) NA_integer_)
   yaml::write_yaml(
     list(project_name = "pad-ler-pco-desc",
          cdm_database_name = cdm_database_name,
-         min_cell_count_applied = as.integer(min_cell_count)),
+         min_cell_count_applied = as.integer(min_cell_count),
+         min_prior_observation_days = prior_days),
     file.path(report_inputs_dir, "_report_config.yaml"))
 
   message("[extract] Wrote report inputs to ", report_inputs_dir)

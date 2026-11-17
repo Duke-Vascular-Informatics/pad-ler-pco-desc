@@ -13,7 +13,7 @@ Companion repos: [`pad-ler-pco-desc-report`](https://github.com/Duke-Vascular-In
 ## Cohorts (`inst/Cohorts.csv`, circe JSON in `inst/cohorts/`, ids from the reserved local block)
 | ids | Role |
 |---|---|
-| 9100301 | LER index (first open or endovascular LER, age >= 18, 365 d prior observation, and **>= 365 d follow-up OR death within 365 d**) |
+| 9100301 | LER index (first open or endovascular LER, age >= 18, **no minimum prior observation**, and **>= 365 d follow-up OR death within 365 d**) |
 | 9100302-9100305 | Partition of 9100301: open (OLER + SUPRA-OLER) / endovascular only / hybrid / unspecified modality (umbrella codes only) |
 | 9100361-9100365 | EXCLUDED-patient counterparts of 9100301-5 (id + 60): the eligible first LERs removed because they were alive with < 365 d of observation. CohortGenerator only; described by `R/extract_excluded_followup.R` |
 | 9100341-9100353 | "Outcome or death" composites (one per outcome except death; CohortIncidence only) used to count deaths WITHOUT each outcome |

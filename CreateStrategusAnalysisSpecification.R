@@ -16,8 +16,9 @@
 #     work, non-home discharge (hand-authored SQL -> circe escape hatch), and the
 #     related/unrelated readmission split.
 #
-# ELIGIBILITY (added 2026-11-17): every index cohort requires 365 d prior observation AND (>= 365 d observation after
-#   the index date OR death within 365 d). Patients lost to follow-up alive before day 365 are excluded; early deaths are
+# ELIGIBILITY (added 2026-11-17): every index cohort requires (>= 365 d observation after the index date OR death within
+#   365 d). NO minimum PRIOR observation (study team, 2026-11-17: include patients not previously known to the system
+#   who present and go to the OR the same day; 'first' LER = first recorded in the data, and baseline history may be empty). Patients lost to follow-up alive before day 365 are excluded; early deaths are
 #   kept (circe inclusion rule; validated against direct SQL on the synthetic CDM). Loss to follow-up inside the 365-day
 #   window is therefore zero by construction, and death is handled as a competing event via the composite cohorts.
 #
