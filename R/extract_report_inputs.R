@@ -27,12 +27,33 @@
 #   agg_time_to_event.csv             c_time_to_event.csv
 #   agg_incidence_summary.csv         CohortIncidence ci_incidence_summary.csv
 #   agg_outcome_def.csv / agg_tar_def.csv / agg_target_def.csv   ci_*_def.csv
+#   agg_database_meta_data.csv        one row of CDM source metadata for the report's Supplemental Table S1:
+#                                     cdm_holder (REDUCED to the organisation; the raw field is
+#                                     "<organisation> - <named steward> - <email>"), release dates, CDM and
+#                                     vocabulary versions, latest observation end date. CDM source name,
+#                                     abbreviation, description and documentation references are NOT copied.
 #   _report_config.yaml               project_name, cdm_database_name, min_cell_count_applied
 #                                     (the threshold Strategus applied; the PRCC export refuses to package without it)
 #
 # Everything above is Strategus's own minCellCount-suppressed output. There is no
 # row-level or PHI content to filter and no custom step in this study.
 # =============================================================================
+
+#' Reduce a cdm_source.cdm_holder value to the organisation name only.
+#' Keeps the text before the first " - " (or en/em dash) and drops any token containing "@";
+#' NA/empty gives "Not recorded". KEEP IN SYNC with reduce_cdm_holder() in
+#' duke-prcc-deploy/common/lib/export_content_scan.R and .cdm_holder_org() in pad-ler-pco-desc-report.
+.cdm_holder_org <- function(x) {
+  x <- as.character(x)
+  org <- trimws(sub("\\s+[-\u2013\u2014]\\s+.*$", "", x))
+  out <- vapply(org, function(v) {
+    if (is.na(v)) return(NA_character_)
+    toks <- strsplit(v, "\\s+")[[1]]
+    trimws(paste(toks[!grepl("@", toks, fixed = TRUE)], collapse = " "))
+  }, character(1), USE.NAMES = FALSE)
+  out[is.na(out) | !nzchar(out)] <- "Not recorded"
+  out
+}
 
 #' Read a CSV if it exists, else NULL.
 read_if_exists <- function(path) {
@@ -94,6 +115,17 @@ extract_report_inputs <- function(results_dir = "results/Synthea OMOP",
 
   db_meta <- read_if_exists(file.path(dm_dir, "database_meta_data.csv"))
   cdm_database_name <- if (!is.null(db_meta)) db_meta$cdm_source_name[1] else NA_character_
+
+  # CDM source metadata for Supplemental Table S1: an explicit field allow-list, holder reduced.
+  if (!is.null(db_meta)) {
+    keep <- intersect(c("cdm_holder", "source_release_date", "cdm_release_date", "cdm_version",
+                        "vocabulary_version", "max_obs_period_end_date"), names(db_meta))
+    meta_out <- db_meta[1, keep, drop = FALSE]
+    if ("cdm_holder" %in% names(meta_out)) meta_out$cdm_holder <- .cdm_holder_org(meta_out$cdm_holder)
+    utils::write.csv(meta_out, file.path(report_inputs_dir, "agg_database_meta_data.csv"), row.names = FALSE)
+  } else {
+    message("[extract] missing (skipped): database_meta_data.csv")
+  }
 
   yaml::write_yaml(
     list(project_name = "pad-ler-pco-desc",
