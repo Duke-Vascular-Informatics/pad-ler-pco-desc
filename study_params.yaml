@@ -33,7 +33,7 @@ study_end_date:   "2025-12-31"   # TODO [CONFIG]
 # =============================================================================
 # DATABASE SCHEMAS FOR SYNTHETIC DATA
 # =============================================================================
-cdm_schema:     "cdm_my_study"       # TODO [CONFIG]: CDM schema populated by Step 5 ETL
+cdm_schema:     "pad_ler_cdm_shared"   # view overlay over omop_synth_pad_ler_v1 (dataset pad_ler, registry.yaml); repointed 2026-11-16 from placeholder
 
 # results_schema, cohort_table, and output_folder default to
 #   <study_name>_results, <study_name>_cohort, output/<study_name>
