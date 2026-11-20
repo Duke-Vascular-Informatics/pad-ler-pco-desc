@@ -6,7 +6,8 @@ extremity revascularization (LER) **in chronic limb-threatening ischemia (CLTI)*
 
 **PCO = patient-centered outcome** (not "perioperative complications"; clarified 2026-11-19). Population is CLTI
 only (ischemic rest pain or tissue loss recorded 365 d before through the index day). The perioperative complications
-built earlier (MI, stroke, HF, VTE, SSI, ...) are kept as clinician-centered comparators. The patient-centered
+built earlier (MI, stroke, HF, VTE, SSI, ...) are kept as clinician-centered comparators. The **primary outcome analysis** is competing-risk cumulative incidence with inverse-probability-of-censoring weights for loss to follow-up (`R/extract_cumulative_incidence.R`); the Strategus CohortIncidence tables are the cohort-based comparison. Outcomes are reported at 30 d, 90 d, 1 y, **3 y and 5 y**; the 3-/5-year results use their own cohorts
+(ids +70 / +80) requiring that much follow-up, or death. The patient-centered
 outcome taxonomy and the planned measurability assessment are in `docs/PCO_TAXONOMY.md` (draft, awaiting approval).
 
 Converted from the `synthea-omop-template` scaffold on 2026-11-16; the legacy scaffold was retired

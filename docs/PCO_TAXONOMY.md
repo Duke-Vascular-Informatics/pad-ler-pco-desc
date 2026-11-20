@@ -27,7 +27,7 @@ CLTI only (decided 2026-11-19): first LER, age >= 18, with ischemic rest pain or
 3. The existing complication outcomes stay as separately labelled **clinician-centered comparators**.
 
 ## Taxonomy
-Horizons: 30 d, 90 d, 365 d (existing TARs); a longer horizon (2-3 y) is possible where observation allows.
+Horizons: 30 d, 90 d, 365 d, **3 y (1095 d) and 5 y (1825 d)** (added 2026-11-19; the 3- and 5-year horizons use their own cohorts 9100371-375 / 9100381-385 that require that much follow-up, or death).
 "Built" = a cohort already exists in `inst/cohorts/`.
 
 | Domain | PCO | Candidate OMOP representation | Built | Concept work |
@@ -53,10 +53,22 @@ Horizons: 30 d, 90 d, 365 d (existing TARs); a longer horizon (2-3 y) is possibl
 | Survival | All-cause mortality | death | 9100310 | built |
 | Treatment burden | Inpatient readmission, ED visits | visit_occurrence | 9100320 readmission | ED visits not built |
 
+## First-run scope (decided 2026-11-19)
+Rows judged most likely to be well populated: **treatment burden, survival, limb outcomes, mobility**. **Wound healing is on
+hold.** Pain, mental health, independence/social and QoL/PROM rows are not in the first run (they can still be added to the
+measurability assessment later as likely "absent" findings).
+
+| In first run | Rows |
+|---|---|
+| Survival | all-cause mortality (built 9100310) |
+| Limb outcomes | major / minor amputation, repeat LER (built 9100317-319); amputation-free survival (to build: major amputation or death) |
+| Treatment burden | inpatient readmission (built 9100320); ED visits (to build, needs vocab query) |
+| Mobility | impaired ambulation (built 9100323); mobility aids / prosthesis, PT / OT / rehab (to build, need Rule 1 lookups) |
+| On hold | wound healing; and all other rows until requested |
+
 ## Open decisions
-1. Which rows are in scope for the first PRCC run (suggest: built rows + PROM / pain-score / mobility-aid / wound-care
-   measurability, since those drive the "absent" finding).
+1. ~~Which rows are in the first PRCC run~~: DECIDED, see First-run scope.
 2. Thresholds for reliably / inconsistently / absent (e.g. >= 50% / 10-50% / < 10% of CLTI patients with a record).
-3. Whether "wound healing" gets a proxy definition or is reported as not measurable.
-4. Which long horizon to add, if any.
+3. ~~Wound healing~~: ON HOLD.
+4. ~~Which long horizon to add~~: DONE, 3 and 5 years.
 5. LLM extraction arm (grant Aim 3) is out of scope for this repo; the measurability output decides what to extract.
