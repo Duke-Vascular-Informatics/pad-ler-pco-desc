@@ -1,8 +1,13 @@
 # pad-ler-pco-desc
 
-Strategus/HADES **descriptive** study of perioperative complications (PCO) after first lower
-extremity revascularization (LER), by index procedure type: open (infrainguinal + suprainguinal),
-endovascular only, hybrid, and unspecified modality. IRB: Pro00119168. Private repo.
+Strategus/HADES **descriptive** study of patient-centered outcomes (PCO) after first lower
+extremity revascularization (LER) **in chronic limb-threatening ischemia (CLTI)**, by index procedure type: open
+(infrainguinal + suprainguinal), endovascular only, hybrid, and unspecified modality. IRB: Pro00119168. Private repo.
+
+**PCO = patient-centered outcome** (not "perioperative complications"; clarified 2026-11-19). Population is CLTI
+only (ischemic rest pain or tissue loss recorded 365 d before through the index day). The perioperative complications
+built earlier (MI, stroke, HF, VTE, SSI, ...) are kept as clinician-centered comparators. The patient-centered
+outcome taxonomy and the planned measurability assessment are in `docs/PCO_TAXONOMY.md` (draft, awaiting approval).
 
 Converted from the `synthea-omop-template` scaffold on 2026-11-16; the legacy scaffold was retired
 2026-11-16 (kept for reference under `archive/legacy_scaffold_2026-11-16/` and in git history).
