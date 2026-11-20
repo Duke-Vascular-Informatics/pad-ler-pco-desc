@@ -30,6 +30,13 @@
 # NEW-ONSET / AT-RISK: identical to CohortIncidence (cleanWindow per outcome from output/report_inputs/agg_outcome_def.csv):
 #   a patient with an earlier outcome episode whose end + cleanWindow reaches day 1 is not at risk for that outcome.
 #
+# MORTALITY (study-team decision, 2026-11-20): the death table is not limited to observation periods (about half of first-year deaths fall
+#   after the last observation period ends), and the death-capture diagnostic found death counts steady per quarter up to the latest
+#   death date. We therefore ASSUME COMPLETE DEATH CAPTURE up to `death_coverage_date` (data-driven: the latest death recorded among study
+#   patients) and follow every patient for death to that date: for the mortality outcome there is no loss to follow-up and no weighting.
+#   This is an assumption, not a verified fact: a death of a patient who left the system that was never recorded counts as survival.
+#   It is stated as a limitation in the report. Set mortality_follow_up = "observation_end" to revert.
+#
 # CIs: percentile bootstrap over patients (B resamples, censoring models refitted every time).
 #
 # PRIVACY: person-level times and covariates are read INTO R MEMORY on the secure host only; nothing person-level is written.
@@ -49,6 +56,12 @@
 #' @param mortalityId The all-cause mortality outcome cohort id (outcome = death; no competing event).
 #' @param horizons Horizons in days after the index date.
 #' @param B Bootstrap resamples (200 for PRCC; ~30 for a quick synthetic check).
+#' @param mortality_follow_up How all-cause MORTALITY is followed. "coverage_date" (default): ASSUMES death capture is complete up to
+#'   `death_coverage_date`, so every patient is followed for death to that date (no censoring at observation end, no weights);
+#'   "observation_end": patients are censored at the end of their observation period (the earlier behaviour). Other outcomes are always
+#'   censored at observation end (their events are only recorded during observation).
+#' @param death_coverage_date Date through which death capture is assumed complete. NULL = DATA-DRIVEN: the latest death date recorded
+#'   among the study patients (the quarterly death counts in the death-capture diagnostic showed no fall-off up to it).
 #' @param .mod_ppl TEST ONLY: function applied to the person table after follow-up times are derived (to simulate loss).
 #' @param keep_ids TEST ONLY: restrict to these person ids (used to compare with CohortIncidence's cohort population).
 #' @return Invisibly, list(cif, diagnostics).
@@ -56,7 +69,8 @@ extract_cumulative_incidence <- function(connectionDetails, cdmDatabaseSchema, w
                                          indexIds = 9100301:9100305, excludedIds = 9100361:9100365,
                                          mortalityId = 9100310L, horizons = c(30L, 90L, 365L, 1095L, 1825L),
                                          output_dir = "output", minCellCount = 5L, B = 200L, seed = 20261119L,
-                                         trunc_pct = 0.99, keep_ids = NULL, .mod_ppl = NULL) {
+                                         trunc_pct = 0.99, keep_ids = NULL, .mod_ppl = NULL,
+                                         mortality_follow_up = c("coverage_date", "observation_end"), death_coverage_date = NULL) {
   stopifnot(requireNamespace("survival", quietly = TRUE))   # recommended package shipped with R
   rin <- file.path(output_dir, "report_inputs")
   od <- utils::read.csv(file.path(rin, "agg_outcome_def.csv"), stringsAsFactors = FALSE)
@@ -113,6 +127,12 @@ SELECT t.subject_id AS person_id, o.cohort_definition_id AS outcome_cohort_id,
   ppl$death_date <- as.Date(ppl$death_date); ev$first_after <- as.Date(ev$first_after)
   if (!is.null(keep_ids)) ppl <- ppl[ppl$person_id %in% keep_ids, , drop = FALSE]
   data_end <- max(ppl$data_end)
+  mortality_follow_up <- match.arg(mortality_follow_up)
+  cov_mode <- mortality_follow_up == "coverage_date"
+  if (is.null(death_coverage_date)) death_coverage_date <- max(ppl$death_date, na.rm = TRUE)   # DATA-DRIVEN coverage date
+  death_coverage_date <- as.Date(death_coverage_date)
+  if (cov_mode) message("[cumulative incidence] mortality followed to the death-coverage date ", as.character(death_coverage_date),
+                        " (complete death capture assumed)")
   ppl$t_cens  <- as.numeric(ppl$obs_end - ppl$idx)                       # days observed after the index date
   ppl$t_death <- ifelse(is.na(ppl$death_date), Inf, as.numeric(ppl$death_date - ppl$idx))
   ppl$t_death[ppl$t_death < 0] <- Inf
@@ -154,15 +174,19 @@ SELECT t.subject_id AS person_id, o.cohort_definition_id AS outcome_cohort_id,
   estimate <- function(d, E, P, with_diag = FALSE) {
     rows <- list(); dg <- list()
     for (h in horizons) {
-      inpop <- as.numeric(data_end - d$idx) >= h            # indexed early enough to be observed to the horizon
-      if (sum(inpop) < 10L) next
+      inpop0 <- as.numeric(data_end - d$idx) >= h            # indexed early enough to be observed to the horizon
+      if (sum(inpop0) < 10L) next
       for (mort in c(FALSE, TRUE)) {
-        Ce <- if (mort) pmax(d$t_cens, ifelse(is.finite(d$t_death), d$t_death, -Inf)) else d$t_cens
-        td <- if (mort) d$t_death else ifelse(d$t_death <= d$t_cens, d$t_death, Inf)
+        cov_days <- as.numeric(death_coverage_date - d$idx)
+        complete_death <- mort && cov_mode                      # mortality, complete death capture assumed
+        inpop <- if (complete_death) cov_days >= h else inpop0  # followed for death to the coverage date instead of to data_end
+        if (sum(inpop) < 10L) next
+        Ce <- if (complete_death) cov_days else if (mort) pmax(d$t_cens, ifelse(is.finite(d$t_death), d$t_death, -Inf)) else d$t_cens
+        td <- if (complete_death) ifelse(d$t_death <= cov_days, d$t_death, Inf) else if (mort) d$t_death else ifelse(d$t_death <= d$t_cens, d$t_death, Inf)
         loss <- as.integer(Ce < pmin(td, h)); tcm <- pmax(pmin(Ce, td, h), 0.5)
         js <- if (mort) which(out_ids == mortalityId) else which(out_ids != mortalityId)
         for (model in c("ipcw", "km")) {
-          cs <- fit_censoring(d, inpop, tcm, loss, model)
+          cs <- if (complete_death) list(G = function(rows, times) rep(1, length(rows)), used = "none (complete death capture assumed)") else fit_censoring(d, inpop, tcm, loss, model)
           if (with_diag) {
             kn <- inpop & loss == 0L; w <- 1 / pmax(cs$G(which(kn), tcm[kn]), 1e-6)
             dg[[length(dg) + 1L]] <- data.frame(horizon_days = h, censoring_definition = if (mort) "mortality" else "outcome",
@@ -240,11 +264,12 @@ SELECT t.subject_id AS person_id, o.cohort_definition_id AS outcome_cohort_id,
   dgn <- main$diag
   dgn$persons_lost_to_follow_up <- ifelse(sup(dgn$persons_lost_to_follow_up), -minCellCount, dgn$persons_lost_to_follow_up)
   settings <- data.frame(setting = c("bootstrap_resamples", "seed", "weight_truncation_percentile", "censoring_covariates", "population",
-                                     "censoring_definition", "data_end_date", "minCellCount"),
+                                     "censoring_definition", "data_end_date", "minCellCount", "mortality_follow_up", "death_coverage_date"),
     value = c(B, seed, trunc_pct, "age, sex, race, index year, index type, log1p(prior observation days, capped 365), log1p(visits in prior 365 d), log1p(distinct conditions in prior 365 d)",
               "first LER in CLTI, indexed >= horizon days before the CDM's last observation end (administrative restriction)",
               "end of the observation period containing the index date; recorded deaths after it count only for the mortality outcome",
-              as.character(data_end), minCellCount), stringsAsFactors = FALSE)
+              as.character(data_end), minCellCount, mortality_follow_up,
+              if (cov_mode) as.character(death_coverage_date) else ""), stringsAsFactors = FALSE)
   dir.create(rin, recursive = TRUE, showWarnings = FALSE)
   utils::write.csv(res, file.path(rin, "agg_cif.csv"), row.names = FALSE, na = "")
   utils::write.csv(dgn, file.path(rin, "agg_cif_diagnostics.csv"), row.names = FALSE)

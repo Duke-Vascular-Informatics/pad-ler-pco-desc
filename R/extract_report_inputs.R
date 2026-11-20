@@ -135,11 +135,16 @@ extract_report_inputs <- function(results_dir = "results/Synthea OMOP",
   # states the rule actually applied (0 = no minimum; changed from 365 on 2026-11-17). NA if the JSON is not found.
   prior_days <- tryCatch(as.integer(jsonlite::fromJSON("inst/cohorts/9100301.json", simplifyVector = FALSE)$PrimaryCriteria$ObservationWindow$PriorDays),
                          error = function(e) NA_integer_)
+  # Whether the death outcome cohorts were rebuilt from the death table (hand-authored SQL, sentinel DEATH_FROM_DEATH_TABLE present). The
+  # report uses this to say whether the cohort-based mortality counts deaths outside observation periods.
+  death_sql <- tryCatch(readLines("inst/sql/sql_server/9100310.sql", warn = FALSE), error = function(e) character(0))
+  death_from_table <- any(grepl("DEATH_FROM_DEATH_TABLE", death_sql, fixed = TRUE))
   yaml::write_yaml(
     list(project_name = "pad-ler-pco-desc",
          cdm_database_name = cdm_database_name,
          min_cell_count_applied = as.integer(min_cell_count),
-         min_prior_observation_days = prior_days),
+         min_prior_observation_days = prior_days,
+         death_cohorts_from_death_table = isTRUE(death_from_table)),
     file.path(report_inputs_dir, "_report_config.yaml"))
 
   message("[extract] Wrote report inputs to ", report_inputs_dir)
