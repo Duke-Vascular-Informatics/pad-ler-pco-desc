@@ -1,8 +1,14 @@
 # pad-ler-pco-desc
 
-Strategus/HADES **descriptive** study of perioperative complications (PCO) after first lower
-extremity revascularization (LER), by index procedure type: open (infrainguinal + suprainguinal),
-endovascular only, hybrid, and unspecified modality. IRB: Pro00119168. Private repo.
+Strategus/HADES **descriptive** study of patient-centered outcomes (PCO) after first lower
+extremity revascularization (LER) **in chronic limb-threatening ischemia (CLTI)**, by index procedure type: open
+(infrainguinal + suprainguinal), endovascular only, hybrid, and unspecified modality. IRB: Pro00119168. Private repo.
+
+**PCO = patient-centered outcome** (not "perioperative complications"; clarified 2026-11-19). Population is CLTI
+only (ischemic rest pain or tissue loss recorded 365 d before through the index day). The perioperative complications
+built earlier (MI, stroke, HF, VTE, SSI, ...) are kept as clinician-centered comparators. The **primary outcome analysis** is competing-risk cumulative incidence with inverse-probability-of-censoring weights for loss to follow-up (`R/extract_cumulative_incidence.R`); the Strategus CohortIncidence tables are the cohort-based comparison. Outcomes are reported at 30 d, 90 d, 1 y, **3 y and 5 y**; the 3-/5-year results use their own cohorts
+(ids +70 / +80) requiring that much follow-up, or death. The patient-centered
+outcome taxonomy and the planned measurability assessment are in `docs/PCO_TAXONOMY.md` (draft, awaiting approval).
 
 Converted from the `synthea-omop-template` scaffold on 2026-11-16; the legacy scaffold was retired
 2026-11-16 (kept for reference under `archive/legacy_scaffold_2026-11-16/` and in git history).
@@ -13,7 +19,7 @@ Companion repos: [`pad-ler-pco-desc-report`](https://github.com/Duke-Vascular-In
 ## Cohorts (`inst/Cohorts.csv`, circe JSON in `inst/cohorts/`, ids from the reserved local block)
 | ids | Role |
 |---|---|
-| 9100301 | LER index (first open or endovascular LER, age >= 18, 365 d prior observation, and **>= 365 d follow-up OR death within 365 d**) |
+| 9100301 | LER index (first open or endovascular LER, age >= 18, **no minimum prior observation**, and **>= 365 d follow-up OR death within 365 d**) |
 | 9100302-9100305 | Partition of 9100301: open (OLER + SUPRA-OLER) / endovascular only / hybrid / unspecified modality (umbrella codes only) |
 | 9100361-9100365 | EXCLUDED-patient counterparts of 9100301-5 (id + 60): the eligible first LERs removed because they were alive with < 365 d of observation. CohortGenerator only; described by `R/extract_excluded_followup.R` |
 | 9100341-9100353 | "Outcome or death" composites (one per outcome except death; CohortIncidence only) used to count deaths WITHOUT each outcome |

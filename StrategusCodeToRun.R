@@ -80,6 +80,8 @@ Strategus::execute(analysisSpecifications = analysisSpecifications,
 source("R/extract_index_dates.R")
 source("R/extract_excluded_followup.R")
 source("R/extract_vascular_followup.R")
+source("R/extract_prior_observation.R")
+source("R/extract_cumulative_incidence.R")
 source("R/extract_report_inputs.R")
 extract_report_inputs(results_dir = file.path(outputLocation, databaseName),
                       output_dir = "output", min_cell_count = minCellCount)
@@ -100,5 +102,17 @@ extract_vascular_followup(connectionDetails = connectionDetails, cdmDatabaseSche
                           indexIds = 9100301:9100305, excludedIds = 9100361:9100365,
                           vascularSpecialtyConceptIds = 38004496,   # [vocab query] Medicare Specialty "Vascular Surgery" (catalog provider_specialty_vascular_surgery)
                           output_dir = "output", minCellCount = minCellCount)
+
+# How much observation preceded the index procedure (the cohorts require none): size of the "new to the system" group.
+extract_prior_observation(connectionDetails = connectionDetails, cdmDatabaseSchema = cdmDatabaseSchema,
+                          workDatabaseSchema = workDatabaseSchema, cohortTable = cohortTableName,
+                          indexIds = 9100301:9100305, output_dir = "output", minCellCount = minCellCount)
+
+# PRIMARY outcome analysis: competing-risk cumulative incidence with IPCW for loss to follow-up (person-level work stays in
+# memory; only aggregates are written). The CohortIncidence tables are the cohort-based comparison. B = bootstrap resamples.
+extract_cumulative_incidence(connectionDetails = connectionDetails, cdmDatabaseSchema = cdmDatabaseSchema,
+                             workDatabaseSchema = workDatabaseSchema, cohortTable = cohortTableName,
+                             indexIds = 9100301:9100305, excludedIds = 9100361:9100365, mortalityId = 9100310L,
+                             output_dir = "output", minCellCount = minCellCount, B = 100L)
 
 message("[run] Complete. Results: ", file.path(outputLocation, databaseName, "strategusOutput"))
