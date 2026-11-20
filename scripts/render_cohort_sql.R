@@ -33,8 +33,7 @@ suppressPackageStartupMessages(library(CirceR))
 # TODO [STUDY]: cohort ids whose SQL is hand-authored and must NEVER be
 #   regenerated from JSON. Keep in sync with HAND_AUTHORED in
 #   CreateStrategusAnalysisSpecification.R.
-# 9100310 (death) and its 13 competing-event composites 9100341-9100353 read the death table directly (not limited to observation periods).
-HAND_AUTHORED <- c(9100310L, 9100341L:9100353L)
+HAND_AUTHORED <- integer(0)
 
 force <- "--force" %in% commandArgs(trailingOnly = TRUE)
 

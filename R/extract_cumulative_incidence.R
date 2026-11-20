@@ -14,6 +14,9 @@
 #     * DEATH is a COMPETING EVENT, never weighted away: for each outcome we estimate three mutually exclusive
 #       cumulative proportions at the horizon: outcome (first event), died WITHOUT the outcome, and neither
 #       (alive and outcome-free). They add to 1. For all-cause mortality itself the outcome is death.
+#   A third, COHORT-BASED complete-case estimator (estimator "cohort"; patients with >= h days of observation or death within h, all deaths from
+#   the death table) is the comparison the study team asked for; it is computed here because CohortIncidence cannot count deaths recorded after
+#   observation ends (its SQL clips time at risk to the observation period).
 #   A covariate-free version (censoring modeled by Kaplan-Meier, i.e. the Aalen-Johansen estimator) is reported beside it
 #   so the effect of the covariate weights is visible. The cohort-based tables remain in the report as a comparison.
 #
@@ -220,6 +223,32 @@ SELECT t.subject_id AS person_id, o.cohort_definition_id AS outcome_cohort_id,
           }
         }
       }
+    
+
+      # ---- COHORT-BASED (complete-case) estimator, estimator code 2 ------------------------------------------------
+      # The comparison the study team asked for, computed HERE (not by CohortIncidence) so that ALL deaths are counted: CohortIncidence ends
+      # each patient's time at risk at the end of their observation period, so it can never count a death recorded afterwards, whatever the
+      # death cohort holds (checked in its SQL, 2026-11-20). Population = the cohort rule: >= max(h, 365) days of observation after the index date, OR
+      # death within that many days (death table, any date). No censoring and no weights: events / patients at risk (new-onset at-risk as above).
+      # Outcome events are those recorded during observation; "died without the outcome" = death (any date) with no recorded outcome.
+      h_pop <- max(h, 365)         # the cohort rule needs >= 365 d of observation (or death) even for the 30- and 90-day horizons
+      pop_c <- (d$t_cens >= h_pop) | (d$t_death <= h_pop)
+      dead_c <- is.finite(d$t_death) & d$t_death <= h
+      for (j in seq_along(out_ids)) {
+        keep_c <- pop_c & !P[, j]
+        if (!any(keep_c)) next
+        is_mort <- out_ids[j] == mortalityId
+        ev_c <- if (is_mort) dead_c else (is.finite(E[, j]) & E[, j] <= h)
+        dw_c <- if (is_mort) rep(FALSE, nrow(d)) else (dead_c & !ev_c)
+        for (g in names(groups)) {
+          m <- keep_c & (is.null(groups[[g]]) | d$type_id == (if (is.null(groups[[g]])) 0 else groups[[g]]))
+          n_c <- sum(m); if (n_c == 0L) next
+          f1 <- sum(m & ev_c) / n_c; f2 <- sum(m & dw_c) / n_c
+          rows[[length(rows) + 1L]] <- c(type_id = if (g == "all") all_id else as.numeric(g), outcome_id = out_ids[j], horizon_days = h,
+            estimator = 2, persons_in_population = n_c, persons_known_status = n_c,
+            events_outcome_observed = sum(m & ev_c), events_death_observed = sum(m & dw_c), f1 = f1, f2 = f2, f0 = 1 - f1 - f2)
+        }
+      }
     }
     list(cif = do.call(rbind, rows), diag = if (with_diag) do.call(rbind, dg) else NULL)
   }
@@ -248,7 +277,7 @@ SELECT t.subject_id AS person_id, o.cohort_definition_id AS outcome_cohort_id,
   mort_row <- cif$outcome_id == mortalityId
   s1 <- sup(cif$events_outcome_observed); s2 <- sup(cif$events_death_observed) & !mort_row; sp <- cif$persons_in_population < minCellCount
   res <- data.frame(type_id = cif$type_id, outcome_id = cif$outcome_id, horizon_days = cif$horizon_days,
-    estimator = ifelse(cif$estimator == 1, "ipcw", "km"),
+    estimator = c("km", "ipcw", "cohort")[cif$estimator + 1L],
     persons_in_population = ifelse(sp, -minCellCount, cif$persons_in_population),
     persons_known_status = ifelse(sp | sup(cif$persons_known_status), -minCellCount, cif$persons_known_status),
     events_outcome_observed = ifelse(s1 | sp, -minCellCount, cif$events_outcome_observed),

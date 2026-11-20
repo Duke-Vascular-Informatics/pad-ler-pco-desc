@@ -70,18 +70,9 @@ executionSettings <- Strategus::createCdmExecutionSettings(
 )
 ParallelLogger::saveSettingsToJson(executionSettings, file.path(outputLocation, databaseName, "executionSettings.json"))
 
-# TWO-STAGE EXECUTION (see R/generate_death_cohorts.R): the death cohorts 9100310 and 9100341-353 are hand-authored SQL that Strategus
-# never reads, and the analysis modules read the cohort table inside execute(). So: (1) generate all cohorts, (2) replace the death
-# cohorts with the hand-authored versions (with behavioural assertions), (3) run the analysis modules on the corrected table.
-source("R/generate_death_cohorts.R")
-module_names <- vapply(analysisSpecifications$moduleSpecifications, function(m) m$module, character(1))
-stage_spec <- function(keep) { x <- analysisSpecifications; x$moduleSpecifications <- analysisSpecifications$moduleSpecifications[keep]; x }
-Strategus::execute(analysisSpecifications = stage_spec(module_names == "CohortGeneratorModule"),
-                   executionSettings = executionSettings, connectionDetails = connectionDetails)
-generate_death_cohorts(connectionDetails, cdmDatabaseSchema, workDatabaseSchema, cohortTableName,
-                       resultsFolder = file.path(outputLocation, databaseName, "strategusOutput"), minCellCount = minCellCount)
-Strategus::execute(analysisSpecifications = stage_spec(module_names != "CohortGeneratorModule"),
-                   executionSettings = executionSettings, connectionDetails = connectionDetails)
+Strategus::execute(analysisSpecifications = analysisSpecifications,
+                   executionSettings      = executionSettings,
+                   connectionDetails      = connectionDetails)
 
 # ---- Extract report inputs ---------------------------------------------------
 # Copies Strategus's own aggregate (minCellCount-suppressed) CSVs into

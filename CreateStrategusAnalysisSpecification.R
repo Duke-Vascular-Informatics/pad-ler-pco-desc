@@ -55,22 +55,6 @@ cohortDefinitionSet <- CohortGenerator::getCohortDefinitionSet(
 )
 if (any(duplicated(cohortDefinitionSet$cohortId))) stop("*** duplicate cohort IDs ***")
 
-# ---- Hand-authored death cohorts (circe escape hatch; docs/CIRCE_ESCAPE_HATCH.md) ---------------------------------
-# 9100310 (all-cause death) and its 13 competing-event composites 9100341-9100353 read the death table directly, because death is
-# recorded from outside the encounter stream and a circe cohort can only use deaths inside an observation period (about half of
-# first-year deaths on Duke fall outside). Their JSON files are PLACEHOLDERS; the authoritative SQL is applied by
-# R/generate_death_cohorts.R BETWEEN the two Strategus stages. Guard 1: fail if a CirceR re-render clobbered the SQL.
-handAuthoredIds <- c(9100310L, 9100341L:9100353L)
-for (hid in handAuthoredIds) {
-  sqlPath <- file.path("inst", "sql", "sql_server", paste0(hid, ".sql"))
-  if (!file.exists(sqlPath)) stop("*** ", sqlPath, " is missing: hand-authored, restore it from git (do not regenerate). ***")
-  sqlText <- readLines(sqlPath, warn = FALSE)
-  if (!any(grepl("DEATH_FROM_DEATH_TABLE", sqlText, fixed = TRUE)))
-    stop("*** ", sqlPath, " lost its DEATH_FROM_DEATH_TABLE logic (overwritten by a CirceR re-render?). Restore from git. ***")
-  if (any(grepl("@outcome_cohort_id", sqlText, fixed = TRUE))) stop("*** ", sqlPath, " references @outcome_cohort_id; use @target_cohort_id. ***")
-}
-message("[spec] Sentinel guard passed for ", length(handAuthoredIds), " hand-authored death cohorts.")
-
 targetIds  <- c(9100301L, 9100302L, 9100303L, 9100304L, 9100305L)
 outcomeIds <- c(9100310L:9100323L)   # contiguous block, all authored in this repo
 # Competing-mortality composites: "<outcome> or death" for each outcome except death itself (id = outcome id + 30).
@@ -173,8 +157,7 @@ cohortGeneratorSpecs   <- cg$createModuleSpecifications(generateStats = TRUE)
 # ==============================================================================
 cd <- CohortDiagnosticsModule$new()
 cohortDiagnosticsSpecs <- cd$createModuleSpecifications(
-  # 9100310 is excluded: its JSON is a placeholder, so concept-level diagnostics would describe the wrong cohort (conventions s3.2).
-  cohortIds                         = c(targetIds, setdiff(outcomeIds, 9100310L)),
+  cohortIds                         = c(targetIds, outcomeIds),
   runInclusionStatistics            = FALSE,  # s3 - schemas containing a backslash break it
   runIncludedSourceConcepts         = TRUE,
   runOrphanConcepts                 = TRUE,
