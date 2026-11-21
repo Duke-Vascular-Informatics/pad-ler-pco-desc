@@ -135,11 +135,22 @@ extract_report_inputs <- function(results_dir = "results/Synthea OMOP",
   # states the rule actually applied (0 = no minimum; changed from 365 on 2026-11-17). NA if the JSON is not found.
   prior_days <- tryCatch(as.integer(jsonlite::fromJSON("inst/cohorts/9100301.json", simplifyVector = FALSE)$PrimaryCriteria$ObservationWindow$PriorDays),
                          error = function(e) NA_integer_)
+  # Phenotype version + fingerprint of the cohort definition files actually used (R/phenotype_manifest.R; no database, no PHI),
+  # joined to the hand-edited inst/phenotype_status.yaml so the report can state which phenotypes ran and their validation status.
+  pheno_version <- NA_character_; pheno_fp <- NA_character_; pheno_round <- NA_character_
+  if (file.exists(file.path("R", "phenotype_manifest.R")) && file.exists(file.path("inst", "phenotype_status.yaml"))) {
+    source(file.path("R", "phenotype_manifest.R"))
+    pm <- phenotype_manifest(); ps <- yaml::read_yaml(file.path("inst", "phenotype_status.yaml"))
+    utils::write.csv(pm, file.path(report_inputs_dir, "agg_phenotype_manifest.csv"), row.names = FALSE)
+    utils::write.csv(phenotype_group_table(pm, ps), file.path(report_inputs_dir, "agg_phenotype_status.csv"), row.names = FALSE)
+    pheno_version <- ps$phenotype_version; pheno_fp <- phenotype_fingerprint(pm); pheno_round <- ps$validation_round
+  } else message("[extract] phenotype manifest/status not found (skipped)")
   yaml::write_yaml(
     list(project_name = "pad-ler-pco-desc",
          cdm_database_name = cdm_database_name,
          min_cell_count_applied = as.integer(min_cell_count),
-         min_prior_observation_days = prior_days),
+         min_prior_observation_days = prior_days,
+         phenotype_version = pheno_version, phenotype_fingerprint = pheno_fp, phenotype_validation_round = pheno_round),
     file.path(report_inputs_dir, "_report_config.yaml"))
 
   message("[extract] Wrote report inputs to ", report_inputs_dir)
