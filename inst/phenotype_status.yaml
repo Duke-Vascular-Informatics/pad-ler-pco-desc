@@ -1,0 +1,86 @@
+# =============================================================================
+# inst/phenotype_status.yaml: the phenotype VERSION and the VALIDATION STATUS of every phenotype group (hand-edited; no PHI)
+#
+# This is the one place to record that a phenotype changed or was validated. Everything else follows from it:
+#   * the report states the version, a fingerprint of the exact cohort definition files used (md5 of inst/cohorts/*.json, computed at extraction time, so it
+#     cannot drift from what ran), and a table of every phenotype with its validation status and, once available, its chart-review PPV;
+#   * when a phenotype is refined (see docs/ANALYSIS_PLAN.md, "Updating a phenotype"): edit the cohort JSON, re-render, rebuild the spec, BUMP phenotype_version
+#     here, set the group's status to in_development, rerun; when the frozen validation is scored, set the status to validated.
+# Statuses: unvalidated | in_development | validated | structured (a structured field or cohort-free query, not a candidate for chart review)
+# validation_variable / validation_stat: the row of output/report_inputs/agg_pco_validation.csv (from review/final_stage2.sh) shown for the group.
+# =============================================================================
+phenotype_version: "P0"
+version_note: "Initial definitions: [DVI] ATLAS concept sets and verified local catalog sets, as of the first PRCC runs. Not yet validated against chart review."
+validation_round: "none"
+groups:
+  - id: clti
+    label: "CLTI at the index operation (ischemic rest pain or tissue loss, 365 d before to index)"
+    cohort_ids: [9100301, 9100302, 9100303, 9100304, 9100305]
+    source: "Local catalog sets pad_indication_rest_pain + pad_indication_tissue_loss (no OHDSI PL or [DVI] CLTI set exists)"
+    status: unvalidated
+    validation_variable: "CLTI at the index operation"
+    validation_stat: "PPV (chart present among OMOP present)"
+    note: "Sensitivity (CLTI missed among excluded patients) is not covered by the first chart-review form."
+  - id: first_ler
+    label: "First recorded lower extremity revascularization, age >= 18"
+    cohort_ids: [9100301]
+    source: "[DVI] OLER 1890929 + SUPRA-OLER 1890930 + ELER 1890931; first event in the data"
+    status: unvalidated
+    validation_variable: "First lower extremity revascularization"
+    validation_stat: "PPV (chart first among OMOP first)"
+    note: "'First' means first recorded: an earlier procedure elsewhere or before observation is invisible."
+  - id: index_type
+    label: "Index procedure type (open / endovascular / hybrid / unspecified modality)"
+    cohort_ids: [9100302, 9100303, 9100304, 9100305]
+    source: "[DVI] OLER 1890929 + SUPRA-OLER 1890930 (open), ELER 1890931 (endovascular); umbrella SNOMED codes treated as non-specific"
+    status: unvalidated
+    validation_variable: "Index procedure type"
+    validation_stat: "agreement (all types)"
+  - id: followup_rule
+    label: "Follow-up eligibility (>= 365 d or death within 365 d) and the 3- and 5-year horizon variants"
+    cohort_ids: [9100361, 9100362, 9100363, 9100364, 9100365, 9100371, 9100372, 9100373, 9100374, 9100375, 9100381, 9100382, 9100383, 9100384, 9100385]
+    source: "circe inclusion rule on observation_period and the death table"
+    status: structured
+  - id: major_amputation
+    label: "Major lower extremity amputation"
+    cohort_ids: [9100317]
+    source: "[DVI] concept set (see cohort 9100317 JSON); no laterality in the codes"
+    status: unvalidated
+    validation_variable: "Major amputation within 1 year"
+    validation_stat: "PPV"
+    note: "Index-limb attribution and minor-versus-major are checked in the review form."
+  - id: repeat_ler
+    label: "Repeat lower extremity revascularization (re-intervention)"
+    cohort_ids: [9100319]
+    source: "[DVI] OLER/SUPRA-OLER/ELER sets after the index date"
+    status: unvalidated
+    validation_variable: "Repeat revascularization within 1 year"
+    validation_stat: "PPV"
+    note: "Cannot tell planned staged procedures from unplanned reinterventions in the codes."
+  - id: minor_amputation
+    label: "Minor lower extremity amputation"
+    cohort_ids: [9100318]
+    source: "[DVI] concept set"
+    status: unvalidated
+  - id: complications
+    label: "Perioperative complications (myocardial infarction, stroke, heart failure, VTE, surgical site infection, wound dehiscence)"
+    cohort_ids: [9100311, 9100312, 9100313, 9100314, 9100315, 9100316]
+    source: "[DVI] / catalog concept sets, new-onset"
+    status: unvalidated
+    note: "Surgical site infection and wound dehiscence are validated against the registry in pad-oler-wound-char (open surgery only)."
+  - id: patient_centered
+    label: "Chronic pain, impaired ambulation, depression"
+    cohort_ids: [9100321, 9100322, 9100323]
+    source: "[DVI] / catalog concept sets (loosely coded; weakest expected PPV and sensitivity)"
+    status: unvalidated
+    note: "A small chart-review check is planned only after Tier A."
+  - id: readmission
+    label: "Inpatient readmission"
+    cohort_ids: [9100320]
+    source: "Inpatient visit (9201) starting after the index date; may count a split or transferred stay"
+    status: structured
+  - id: death
+    label: "All-cause mortality and the outcome-or-death composites"
+    cohort_ids: [9100310, 9100341, 9100342, 9100343, 9100344, 9100345, 9100346, 9100347, 9100348, 9100349, 9100350, 9100351, 9100352, 9100353]
+    source: "OMOP death table, read directly in the weighted analysis (assumes complete capture to the coverage date)"
+    status: structured
