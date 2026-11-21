@@ -81,6 +81,8 @@ source("R/extract_index_dates.R")
 source("R/extract_excluded_followup.R")
 source("R/extract_vascular_followup.R")
 source("R/extract_prior_observation.R")
+source("R/extract_index_los.R")
+source("R/extract_table1.R")
 source("R/extract_cumulative_incidence.R")
 source("R/extract_report_inputs.R")
 extract_report_inputs(results_dir = file.path(outputLocation, databaseName),
@@ -114,5 +116,15 @@ extract_cumulative_incidence(connectionDetails = connectionDetails, cdmDatabaseS
                              workDatabaseSchema = workDatabaseSchema, cohortTable = cohortTableName,
                              indexIds = 9100301:9100305, excludedIds = 9100361:9100365, mortalityId = 9100310L,
                              output_dir = "output", minCellCount = minCellCount, B = 100L)
+
+# Length of stay of the index hospitalization (perioperative outcome), aggregated in SQL; study patients only.
+extract_index_los(connectionDetails = connectionDetails, cdmDatabaseSchema = cdmDatabaseSchema,
+                  workDatabaseSchema = workDatabaseSchema, cohortTable = cohortTableName,
+                  indexIds = 9100301:9100305, excludedIds = 9100361:9100365, output_dir = "output", minCellCount = minCellCount)
+
+# Table 1: demographics + diabetes / ESRD / CAD / CLTI presentation by index type (aggregated in SQL; study patients only).
+extract_table1(connectionDetails = connectionDetails, cdmDatabaseSchema = cdmDatabaseSchema,
+               workDatabaseSchema = workDatabaseSchema, cohortTable = cohortTableName,
+               indexIds = 9100301:9100305, excludedIds = 9100361:9100365, output_dir = "output", minCellCount = minCellCount)
 
 message("[run] Complete. Results: ", file.path(outputLocation, databaseName, "strategusOutput"))
