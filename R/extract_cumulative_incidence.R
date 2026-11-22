@@ -51,7 +51,19 @@
 #   utilisation (visits, distinct conditions in the year before the index date) and prior observation, so patients with no
 #   history have little to condition on. Observation-period end is only a proxy for loss to follow-up.
 #
-# OUTPUT  <output_dir>/report_inputs/agg_cif.csv, agg_cif_diagnostics.csv, agg_cif_settings.csv
+# SUBGROUPS (added 2026-11-22, for the interactive dashboard; subgroups = TRUE):
+#   The same estimates are also computed inside four baseline subgroups, each crossed with the index types: age >= 65 at the index date,
+#   female, diabetes, dialysis-dependent ESRD. Definitions are IDENTICAL to Table 1 (R/extract_table1.R; concept ids verified
+#   [vocab query 2026-11-21]): age = floor(days from birth to the index date / 365.25); female = gender_concept_id 8532 FEMALE;
+#   diabetes = [DVI] Diabetes Mellitus (ATLAS 1890854): 201820 + 442793 with descendants; ESRD = [DVI] Dialysis-dependent ESRD
+#   (ATLAS 1889936): 193782 (Condition) or 4179226 (Observation), with descendants; comorbidities recorded on or before the index date.
+#   The censoring model is fitted ONCE on the whole horizon population (as for the index types); subgroups only restrict the rows
+#   averaged, so subgroup and overall estimates use the same weights. Only the subgroup itself is exported, never its complement, and
+#   COMPLEMENTARY suppression is applied against the matching all-patient row: a subgroup cell is blanked when the complement
+#   (all minus subgroup) has 1-4 persons, outcome events or deaths, so a small complement cannot be recovered by subtraction.
+#   Subgroup rows go to a SEPARATE file (agg_cif_subgroups.csv) so agg_cif.csv and the report repo are unchanged.
+#
+# OUTPUT  <output_dir>/report_inputs/agg_cif.csv, agg_cif_subgroups.csv (if subgroups = TRUE), agg_cif_diagnostics.csv, agg_cif_settings.csv
 # =============================================================================
 
 #' @param indexIds Index cohort ids: 9100301 (all) first, then the four type cohorts (a partition of "all").
@@ -65,6 +77,8 @@
 #'   censored at observation end (their events are only recorded during observation).
 #' @param death_coverage_date Date through which death capture is assumed complete. NULL = DATA-DRIVEN: the latest death date recorded
 #'   among the study patients (the quarterly death counts in the death-capture diagnostic showed no fall-off up to it).
+#' @param subgroups If TRUE (default), also estimate within the baseline subgroups (age >= 65, female, diabetes, ESRD) and write
+#'   agg_cif_subgroups.csv. Set FALSE to reproduce the earlier output exactly.
 #' @param .mod_ppl TEST ONLY: function applied to the person table after follow-up times are derived (to simulate loss).
 #' @param keep_ids TEST ONLY: restrict to these person ids (used to compare with CohortIncidence's cohort population).
 #' @return Invisibly, list(cif, diagnostics).
@@ -73,7 +87,8 @@ extract_cumulative_incidence <- function(connectionDetails, cdmDatabaseSchema, w
                                          mortalityId = 9100310L, horizons = c(30L, 90L, 365L, 1095L, 1825L),
                                          output_dir = "output", minCellCount = 5L, B = 200L, seed = 20261119L,
                                          trunc_pct = 0.99, keep_ids = NULL, .mod_ppl = NULL,
-                                         mortality_follow_up = c("coverage_date", "observation_end"), death_coverage_date = NULL) {
+                                         mortality_follow_up = c("coverage_date", "observation_end"), death_coverage_date = NULL,
+                                         subgroups = TRUE) {
   stopifnot(requireNamespace("survival", quietly = TRUE))   # recommended package shipped with R
   rin <- file.path(output_dir, "report_inputs")
   od <- utils::read.csv(file.path(rin, "agg_outcome_def.csv"), stringsAsFactors = FALSE)
@@ -144,6 +159,46 @@ SELECT t.subject_id AS person_id, o.cohort_definition_id AS outcome_cohort_id,
   ppl$prior_obs <- pmin(pmax(ppl$prior_obs_days, 0), 365)
   coll <- function(x, min_n = 25L) { x <- as.character(x); tb <- table(x); x[x %in% names(tb)[tb < min_n]] <- "other"; factor(x) }
   ppl$sex <- coll(ppl$sex_id); ppl$race <- coll(ppl$race_id); ppl$type <- factor(ppl$type_id)
+
+  # ---- 1b. baseline subgroup flags (memory only; same definitions as Table 1) ----------------------------------
+  # Each flag is a logical column of ppl, so the bootstrap (which resamples ppl rows) carries it along. "sg_all" = every patient.
+  ppl$sg_all <- TRUE
+  sg_cols <- c(all = "sg_all")
+  if (isTRUE(subgroups)) {
+    exe <- function(sql, ...) DatabaseConnector::executeSql(conn, SqlRender::translate(SqlRender::render(sql, cdm = cdmDatabaseSchema,
+             work = workDatabaseSchema, cohort = cohortTable, ...), targetDialect = "sql server"), progressBar = FALSE, reportOverallTime = FALSE)
+    # descendant concept-id sets materialised once (temp-table names prefixed ci_ so they never clash with Table 1's t1_ tables)
+    desc_tbl <- function(name, ancestors) exe(sprintf("
+IF OBJECT_ID('tempdb..#%s') IS NOT NULL DROP TABLE #%s;
+SELECT DISTINCT d.concept_id AS cid INTO #%s
+  FROM @cdm.concept_ancestor ca JOIN @cdm.concept d ON d.concept_id = ca.descendant_concept_id AND d.standard_concept = 'S' AND d.invalid_reason IS NULL
+ WHERE ca.ancestor_concept_id IN (%s);", name, name, name, paste(ancestors, collapse = ",")))
+    desc_tbl("ci_dm",     c(201820, 442793))   # [vocab query] [DVI] Diabetes Mellitus 1890854: Diabetes mellitus + Complication due to diabetes mellitus
+    desc_tbl("ci_esrd_c", 193782)              # [vocab query] [DVI] Dialysis-dependent ESRD 1889936, condition part: End-stage renal disease
+    desc_tbl("ci_esrd_o", 4179226)             # [vocab query] [DVI] Dialysis-dependent ESRD 1889936, observation part: Dependence on dialysis due to ESRD
+    on.exit(try(exe("DROP TABLE #ci_dm; DROP TABLE #ci_esrd_c; DROP TABLE #ci_esrd_o;"), silent = TRUE), add = TRUE, after = FALSE)
+    flags <- q("
+WITH t AS (
+  SELECT c.subject_id AS person_id, MIN(c.cohort_start_date) AS idx FROM @work.@cohort c
+   WHERE c.cohort_definition_id IN (@tid) OR c.cohort_definition_id IN (@eid) GROUP BY c.subject_id)
+SELECT t.person_id,
+       FLOOR(DATEDIFF(day, COALESCE(pe.birth_datetime, DATEFROMPARTS(pe.year_of_birth, COALESCE(pe.month_of_birth, 7), COALESCE(pe.day_of_birth, 1))), t.idx) / 365.25) AS age_exact,
+       CASE WHEN pe.gender_concept_id = 8532 THEN 1 ELSE 0 END AS female,   -- [vocab query] 8532 FEMALE
+       CASE WHEN EXISTS (SELECT 1 FROM @cdm.condition_occurrence co WHERE co.person_id = t.person_id AND co.condition_start_date <= t.idx
+                           AND co.condition_concept_id IN (SELECT cid FROM #ci_dm)) THEN 1 ELSE 0 END AS dm,
+       CASE WHEN EXISTS (SELECT 1 FROM @cdm.condition_occurrence co WHERE co.person_id = t.person_id AND co.condition_start_date <= t.idx
+                           AND co.condition_concept_id IN (SELECT cid FROM #ci_esrd_c))
+              OR EXISTS (SELECT 1 FROM @cdm.observation ob WHERE ob.person_id = t.person_id AND ob.observation_date <= t.idx
+                           AND ob.observation_concept_id IN (SELECT cid FROM #ci_esrd_o)) THEN 1 ELSE 0 END AS esrd
+  FROM t JOIN @cdm.person pe ON pe.person_id = t.person_id;", tid = tid, eid = eid)
+    fi <- match(ppl$person_id, flags$person_id)
+    ppl$sg_age65  <- !is.na(fi) & !is.na(flags$age_exact[fi]) & flags$age_exact[fi] >= 65
+    ppl$sg_female <- !is.na(fi) & flags$female[fi] == 1
+    ppl$sg_dm     <- !is.na(fi) & flags$dm[fi] == 1
+    ppl$sg_esrd   <- !is.na(fi) & flags$esrd[fi] == 1
+    sg_cols <- c(sg_cols, age65 = "sg_age65", female = "sg_female", diabetes = "sg_dm", esrd = "sg_esrd")
+    message("[cumulative incidence] subgroups: ", paste(sprintf("%s n=%d", names(sg_cols)[-1], colSums(ppl[, sg_cols[-1], drop = FALSE])), collapse = ", "))
+  }
   E <- matrix(Inf, nrow(ppl), length(out_ids)); P <- matrix(FALSE, nrow(ppl), length(out_ids))
   mi <- match(ev$person_id, ppl$person_id); oj <- match(ev$outcome_cohort_id, out_ids); ok <- !is.na(mi)
   E[cbind(mi[ok], oj[ok])] <- ifelse(is.na(ev$first_after[ok]), Inf, as.numeric(ev$first_after[ok] - ppl$idx[mi[ok]]))
@@ -211,10 +266,10 @@ SELECT t.subject_id AS person_id, o.cohort_definition_id AS outcome_cohort_id,
             idxk <- which(keep & known)
             w <- numeric(nrow(d)); w[idxk] <- 1 / pmax(cs$G(idxk, Tt[idxk]), 1e-6)
             cap <- stats::quantile(w[idxk], trunc_pct); w[w > cap] <- cap
-            for (g in names(groups)) {
-              m <- keep & (is.null(groups[[g]]) | d$type_id == (if (is.null(groups[[g]])) 0 else groups[[g]]))
+            for (g in names(groups)) for (k in seq_along(sg_cols)) {
+              m <- keep & d[[sg_cols[k]]] & (is.null(groups[[g]]) | d$type_id == (if (is.null(groups[[g]])) 0 else groups[[g]]))
               sw <- sum(w[m])
-              rows[[length(rows) + 1L]] <- c(type_id = if (g == "all") all_id else as.numeric(g), outcome_id = out_ids[j], horizon_days = h,
+              rows[[length(rows) + 1L]] <- c(type_id = if (g == "all") all_id else as.numeric(g), subgroup = k, outcome_id = out_ids[j], horizon_days = h,
                 estimator = if (model == "ipcw") 1 else 0, persons_in_population = sum(m), persons_known_status = sum(m & known),
                 events_outcome_observed = sum(m & delta == 1L), events_death_observed = sum(m & delta == 2L),
                 f1 = if (sw > 0) sum(w[m & delta == 1L]) / sw else NA_real_, f2 = if (sw > 0) sum(w[m & delta == 2L]) / sw else NA_real_,
@@ -240,11 +295,11 @@ SELECT t.subject_id AS person_id, o.cohort_definition_id AS outcome_cohort_id,
         is_mort <- out_ids[j] == mortalityId
         ev_c <- if (is_mort) dead_c else (is.finite(E[, j]) & E[, j] <= h)
         dw_c <- if (is_mort) rep(FALSE, nrow(d)) else (dead_c & !ev_c)
-        for (g in names(groups)) {
-          m <- keep_c & (is.null(groups[[g]]) | d$type_id == (if (is.null(groups[[g]])) 0 else groups[[g]]))
+        for (g in names(groups)) for (k in seq_along(sg_cols)) {
+          m <- keep_c & d[[sg_cols[k]]] & (is.null(groups[[g]]) | d$type_id == (if (is.null(groups[[g]])) 0 else groups[[g]]))
           n_c <- sum(m); if (n_c == 0L) next
           f1 <- sum(m & ev_c) / n_c; f2 <- sum(m & dw_c) / n_c
-          rows[[length(rows) + 1L]] <- c(type_id = if (g == "all") all_id else as.numeric(g), outcome_id = out_ids[j], horizon_days = h,
+          rows[[length(rows) + 1L]] <- c(type_id = if (g == "all") all_id else as.numeric(g), subgroup = k, outcome_id = out_ids[j], horizon_days = h,
             estimator = 2, persons_in_population = n_c, persons_known_status = n_c,
             events_outcome_observed = sum(m & ev_c), events_death_observed = sum(m & dw_c), f1 = f1, f2 = f2, f0 = 1 - f1 - f2)
         }
@@ -253,7 +308,7 @@ SELECT t.subject_id AS person_id, o.cohort_definition_id AS outcome_cohort_id,
     list(cif = do.call(rbind, rows), diag = if (with_diag) do.call(rbind, dg) else NULL)
   }
   main <- estimate(ppl, E, P, with_diag = TRUE)
-  cif <- as.data.frame(main$cif); key <- function(x) paste(x$type_id, x$outcome_id, x$horizon_days, x$estimator)
+  cif <- as.data.frame(main$cif); key <- function(x) paste(x$type_id, x$subgroup, x$outcome_id, x$horizon_days, x$estimator)
   message("[cumulative incidence] point estimates done; bootstrap B = ", B, " ...")
   set.seed(seed)
   boots <- vector("list", B)
@@ -276,10 +331,21 @@ SELECT t.subject_id AS person_id, o.cohort_definition_id AS outcome_cohort_id,
   sup <- function(n) n > 0 & n < minCellCount
   mort_row <- cif$outcome_id == mortalityId
   s1 <- sup(cif$events_outcome_observed); s2 <- sup(cif$events_death_observed) & !mort_row; sp <- cif$persons_in_population < minCellCount
-  res <- data.frame(type_id = cif$type_id, outcome_id = cif$outcome_id, horizon_days = cif$horizon_days,
+  # complementary suppression for subgroup rows: the complement (matching all-patient row minus the subgroup) must not be 1-4
+  base_key <- function(x) paste(x$type_id, x$outcome_id, x$horizon_days, x$estimator)
+  ai <- match(base_key(cif), base_key(cif[cif$subgroup == 1, ])); ab <- cif[cif$subgroup == 1, ][ai, ]
+  is_sg <- cif$subgroup != 1
+  c_n <- ab$persons_in_population - cif$persons_in_population
+  c_e <- ab$events_outcome_observed - cif$events_outcome_observed
+  c_d <- ab$events_death_observed - cif$events_death_observed
+  sp <- sp | (is_sg & (is.na(c_n) | sup(c_n)))
+  s1 <- s1 | (is_sg & (is.na(c_e) | sup(c_e)))
+  s2 <- s2 | (is_sg & !mort_row & (is.na(c_d) | sup(c_d)))
+  res <- data.frame(type_id = cif$type_id, subgroup = names(sg_cols)[cif$subgroup], outcome_id = cif$outcome_id, horizon_days = cif$horizon_days,
     estimator = c("km", "ipcw", "cohort")[cif$estimator + 1L],
     persons_in_population = ifelse(sp, -minCellCount, cif$persons_in_population),
-    persons_known_status = ifelse(sp | sup(cif$persons_known_status), -minCellCount, cif$persons_known_status),
+    persons_known_status = ifelse(sp | sup(cif$persons_known_status) | (is_sg & sup(ab$persons_known_status - cif$persons_known_status)),
+                                  -minCellCount, cif$persons_known_status),
     events_outcome_observed = ifelse(s1 | sp, -minCellCount, cif$events_outcome_observed),
     events_death_observed = ifelse(mort_row, 0L, ifelse(s2 | sp, -minCellCount, cif$events_death_observed)),
     cif_outcome = cif$f1, cif_outcome_lcl = cif$f1_lcl, cif_outcome_ucl = cif$f1_ucl,
@@ -293,16 +359,22 @@ SELECT t.subject_id AS person_id, o.cohort_definition_id AS outcome_cohort_id,
   dgn <- main$diag
   dgn$persons_lost_to_follow_up <- ifelse(sup(dgn$persons_lost_to_follow_up), -minCellCount, dgn$persons_lost_to_follow_up)
   settings <- data.frame(setting = c("bootstrap_resamples", "seed", "weight_truncation_percentile", "censoring_covariates", "population",
-                                     "censoring_definition", "data_end_date", "minCellCount", "mortality_follow_up", "death_coverage_date"),
+                                     "censoring_definition", "data_end_date", "minCellCount", "mortality_follow_up", "death_coverage_date", "subgroups"),
     value = c(B, seed, trunc_pct, "age, sex, race, index year, index type, log1p(prior observation days, capped 365), log1p(visits in prior 365 d), log1p(distinct conditions in prior 365 d)",
               "first LER in CLTI, indexed >= horizon days before the CDM's last observation end (administrative restriction)",
               "end of the observation period containing the index date; recorded deaths after it count only for the mortality outcome",
               as.character(data_end), minCellCount, mortality_follow_up,
-              if (cov_mode) as.character(death_coverage_date) else ""), stringsAsFactors = FALSE)
+              if (cov_mode) as.character(death_coverage_date) else "",
+              if (length(sg_cols) > 1L) "age >= 65, female, diabetes, dialysis-dependent ESRD (agg_cif_subgroups.csv; complementary suppression vs all patients)" else "none"),
+    stringsAsFactors = FALSE)
   dir.create(rin, recursive = TRUE, showWarnings = FALSE)
+  res_sg <- res[res$subgroup != "all", , drop = FALSE]
+  res <- res[res$subgroup == "all", setdiff(names(res), "subgroup"), drop = FALSE]   # agg_cif.csv keeps its original columns and rows
   utils::write.csv(res, file.path(rin, "agg_cif.csv"), row.names = FALSE, na = "")
+  if (nrow(res_sg)) utils::write.csv(res_sg, file.path(rin, "agg_cif_subgroups.csv"), row.names = FALSE, na = "")
   utils::write.csv(dgn, file.path(rin, "agg_cif_diagnostics.csv"), row.names = FALSE)
   utils::write.csv(settings, file.path(rin, "agg_cif_settings.csv"), row.names = FALSE)
-  message("[cumulative incidence] Wrote agg_cif.csv (", nrow(res), " rows), agg_cif_diagnostics.csv, agg_cif_settings.csv")
-  invisible(list(cif = res, diagnostics = dgn))
+  message("[cumulative incidence] Wrote agg_cif.csv (", nrow(res), " rows)",
+          if (nrow(res_sg)) paste0(", agg_cif_subgroups.csv (", nrow(res_sg), " rows)") else "", ", agg_cif_diagnostics.csv, agg_cif_settings.csv")
+  invisible(list(cif = res, cif_subgroups = res_sg, diagnostics = dgn))
 }
