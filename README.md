@@ -59,6 +59,8 @@ Real counts come only from the Duke PRCC run; synthetic counts are pipeline chec
 reference only | `archive/` retired scaffold material.
 
 ## Interactive dashboard (added 2026-11-22)
+**One-click refresh:** drop the PRCC archive in `../pad-ler-pco-desc-report/prcc_data/` (or `export_data/`) and run `scripts/update_dashboard.R` (VS Code: Run Source, or `Rscript scripts/update_dashboard.R`). It takes the newest archive by the timestamp in its file name, extracts it to `output/dashboard/export_<run>/`, rebuilds and opens the HTML. No database.
+
 `build_dashboard()` turns `agg_cif.csv` (and, when present, `agg_cif_subgroups.csv`) into one self-contained HTML file: outcome
 picker, index-type comparison with 95% bootstrap bands, estimator switch (IPCW / Aalen-Johansen / complete-case) and a
 had-outcome / died-without / alive-without view per horizon. It reads only aggregate, suppressed CSVs and re-applies suppression.
