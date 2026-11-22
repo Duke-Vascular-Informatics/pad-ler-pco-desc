@@ -46,6 +46,7 @@ cardiovascular mortality, wound healing, functional-status decline, return to wo
 | 0 | `Rscript scripts/render_cohort_sql.R` (skips existing SQL; delete `inst/sql/sql_server/<id>.sql` to re-render) | `inst/sql/sql_server/*.sql` |
 | 1 | `Rscript CreateStrategusAnalysisSpecification.R` | `inst/padLerPcoDescAnalysisSpecification.json` |
 | 2 | `Rscript StrategusCodeToRun.R` (synthetic CDM `pad_ler_cdm_shared`) | `results/`, `output/report_inputs/` |
+| 3 | `Rscript -e 'source("R/build_dashboard.R"); build_dashboard()'` (no database; reads `output/report_inputs/` or an approved export via `input_dir`) | `output/dashboard/pco_outcomes_dashboard.html` |
 
 Modules: CohortGenerator, CohortDiagnostics, Characterization (Table 1 + time-to-event), CohortIncidence (30/90/365 d).
 Read `strategus-study-template/docs/STRATEGUS_CONVENTIONS.md` before changing any module setting.
@@ -53,5 +54,17 @@ Real counts come only from the Duke PRCC run; synthetic counts are pipeline chec
 
 ## Layout
 `inst/` cohorts + spec | `CreateStrategusAnalysisSpecification.R` | `StrategusCodeToRun.R` | `R/extract_report_inputs.R`
-(copies Strategus's suppressed CSVs for the report repo; no DB access) | `template_docs/` the retired scaffold's docs, for
+(copies Strategus's suppressed CSVs for the report repo; no DB access) | `R/build_dashboard.R` + `inst/dashboard/dashboard_template.html`
+(interactive offline HTML dashboard from the aggregate tables; no DB access) | `template_docs/` the retired scaffold's docs, for
 reference only | `archive/` retired scaffold material.
+
+## Interactive dashboard (added 2026-11-22)
+`build_dashboard()` turns `agg_cif.csv` (and, when present, `agg_cif_subgroups.csv`) into one self-contained HTML file: outcome
+picker, index-type comparison with 95% bootstrap bands, estimator switch (IPCW / Aalen-Johansen / complete-case) and a
+had-outcome / died-without / alive-without view per horizon. It reads only aggregate, suppressed CSVs and re-applies suppression.
+
+**Subgroups:** `extract_cumulative_incidence(subgroups = TRUE)` (the default) also estimates every cell within age >= 65, female,
+diabetes and dialysis-dependent ESRD (Table 1 definitions), crossed with index type, using the whole-population censoring weights.
+Rows go to the new `agg_cif_subgroups.csv` (complementary suppression against the all-patient row); `agg_cif.csv` is unchanged
+(verified identical on stubbed synthetic data). **The new file must be added to the egress review and synced to
+`duke-prcc-deploy/studies/pad-ler-pco-desc` before the next PRCC run; not yet run on the synthetic CDM or PRCC.**
