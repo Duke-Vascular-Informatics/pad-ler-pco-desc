@@ -70,7 +70,7 @@
 #' @param excludedIds Their excluded counterparts (id + 60); with the index cohorts they give the full eligible population.
 #' @param mortalityId The all-cause mortality outcome cohort id (outcome = death; no competing event).
 #' @param horizons Horizons in days after the index date.
-#' @param shortHorizons Horizons (subset of `horizons`) estimated ONLY for `shortOutcomeIds` (the 30-day perioperative complications; added
+#' @param shortHorizons Horizons (subset of `horizons`) estimated ONLY for `shortOutcomeIds` (the perioperative complications and inpatient readmission; added
 #'   2026-11-30 for the dashboard's 7/14/30/60/90-day view). Mortality and the long-term outcomes are not estimated at these horizons, which
 #'   keeps the run time and agg_cif.csv small and leaves the report (windows 30/90/365/1095/1825) unchanged.
 #' @param B Bootstrap resamples (200 for PRCC; ~30 for a quick synthetic check).
@@ -91,7 +91,7 @@ extract_cumulative_incidence <- function(connectionDetails, cdmDatabaseSchema, w
                                          output_dir = "output", minCellCount = 5L, B = 200L, seed = 20261119L,
                                          trunc_pct = 0.99, keep_ids = NULL, .mod_ppl = NULL,
                                          mortality_follow_up = c("coverage_date", "observation_end"), death_coverage_date = NULL,
-                                         subgroups = TRUE, shortHorizons = c(7L, 14L, 60L), shortOutcomeIds = 9100311:9100316) {
+                                         subgroups = TRUE, shortHorizons = c(7L, 14L, 60L), shortOutcomeIds = c(9100311:9100316, 9100320L)) {
   stopifnot(requireNamespace("survival", quietly = TRUE))   # recommended package shipped with R
   rin <- file.path(output_dir, "report_inputs")
   od <- utils::read.csv(file.path(rin, "agg_outcome_def.csv"), stringsAsFactors = FALSE)
