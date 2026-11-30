@@ -15,6 +15,14 @@ First recorded lower extremity revascularization (LER), age >= 18, with chronic 
 Death is a competing event, never weighted. Comparison estimators: covariate-free Aalen-Johansen and the cohort-based complete-case design. Percentile bootstrap CIs. Cells under the minimum count are suppressed with complementary suppression. Table 1 follows pad-amp-nhd-val plus diabetes, ESRD, CAD.
 Not tuned on outcome rates, and never on synthetic-data results.
 
+## IPCW weighting (loss to follow-up): specification
+- **Censoring** = observation period ends before the horizon with no death recorded. Death is the competing event and is never weighted; mortality assumes complete death capture to the data-driven coverage date and has weight 1.
+- **Model**: one Cox proportional-hazards model for time to censoring per horizon (7 d to 5 y) and censoring definition, fitted on that horizon's population (patients indexed at least one horizon before the CDM end).
+- **Predictors**: age at index / 10; index year - 2000; log(1 + days of prior observation); log(1 + visits in the 365 d before index); log(1 + condition records in the 365 d before index); sex, race and index procedure type (each only if it has >= 2 levels in that population). Not included: comorbidities (diabetes, ESRD, CAD), CLTI severity, care site, vascular follow-up, subgroup variables.
+- **Weights**: 1 / P(still observed at the event or horizon time), baseline hazard centred at the covariate means, linear predictor clamped to +/-20, weights truncated at the 99th percentile. Fallback: Kaplan-Meier censoring curve (no covariates) if the Cox fit fails or there are < 10 losses or < 50 patients.
+- **Subgroups** (age >= 65, female, diabetes, ESRD): the whole-population weights are reused; no subgroup-specific model.
+- **Diagnostics**: `agg_cif_diagnostics.csv` (model used, patients lost, weight median / p99 / max, effective sample size) and the report's censoring-diagnostics supplement. Weights remove bias only to the extent loss to follow-up is explained by the predictors above. Implementation: `R/extract_cumulative_incidence.R`, `fit_censoring`.
+
 ## Phenotypes are versioned inputs
 `inst/phenotype_status.yaml` holds `phenotype_version` and each phenotype group's validation status. At extraction `R/phenotype_manifest.R` fingerprints every `inst/cohorts/*.json`; the export carries `agg_phenotype_manifest.csv`, `agg_phenotype_status.csv` and the version/fingerprint in `_report_config.yaml`. The report adds Supplemental Table "Phenotype Definitions and Validation Status" and a limitation paragraph; chart-review PPV/sensitivity appear automatically when `agg_pco_validation.csv` is in the export. Current version: **P0** (unvalidated).
 
