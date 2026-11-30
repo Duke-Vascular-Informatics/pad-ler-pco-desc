@@ -58,9 +58,10 @@
 #   diabetes = [DVI] Diabetes Mellitus (ATLAS 1890854): 201820 + 442793 with descendants; ESRD = [DVI] Dialysis-dependent ESRD
 #   (ATLAS 1889936): 193782 (Condition) or 4179226 (Observation), with descendants; comorbidities recorded on or before the index date.
 #   The censoring model is fitted ONCE on the whole horizon population (as for the index types); subgroups only restrict the rows
-#   averaged, so subgroup and overall estimates use the same weights. Only the subgroup itself is exported, never its complement, and
-#   COMPLEMENTARY suppression is applied against the matching all-patient row: a subgroup cell is blanked when the complement
-#   (all minus subgroup) has 1-4 persons, outcome events or deaths, so a small complement cannot be recovered by subtraction.
+#   averaged, so subgroup and overall estimates use the same weights. Since 2026-11-30 each subgroup's COMPLEMENT is exported too (under 65,
+#   male, no diabetes, no ESRD) for the dashboard's side-by-side view. COMPLEMENTARY suppression against the all-patient row is symmetric:
+#   a cell is blanked when the rest of the all-patient row (all minus this group, i.e. its partner) has 1-4 persons, outcome events or
+#   deaths, so a small partner cannot be recovered by subtraction; a cell that is itself small is blanked as usual.
 #   Subgroup rows go to a SEPARATE file (agg_cif_subgroups.csv) so agg_cif.csv and the report repo are unchanged.
 #
 # OUTPUT  <output_dir>/report_inputs/agg_cif.csv, agg_cif_subgroups.csv (if subgroups = TRUE), agg_cif_diagnostics.csv, agg_cif_settings.csv
@@ -187,6 +188,7 @@ WITH t AS (
 SELECT t.person_id,
        FLOOR(DATEDIFF(day, COALESCE(pe.birth_datetime, DATEFROMPARTS(pe.year_of_birth, COALESCE(pe.month_of_birth, 7), COALESCE(pe.day_of_birth, 1))), t.idx) / 365.25) AS age_exact,
        CASE WHEN pe.gender_concept_id = 8532 THEN 1 ELSE 0 END AS female,   -- [vocab query] 8532 FEMALE
+       CASE WHEN pe.gender_concept_id = 8507 THEN 1 ELSE 0 END AS male,     -- [vocab query] 8507 MALE (other/unknown gender is in neither group)
        CASE WHEN EXISTS (SELECT 1 FROM @cdm.condition_occurrence co WHERE co.person_id = t.person_id AND co.condition_start_date <= t.idx
                            AND co.condition_concept_id IN (SELECT cid FROM #ci_dm)) THEN 1 ELSE 0 END AS dm,
        CASE WHEN EXISTS (SELECT 1 FROM @cdm.condition_occurrence co WHERE co.person_id = t.person_id AND co.condition_start_date <= t.idx
@@ -199,7 +201,14 @@ SELECT t.person_id,
     ppl$sg_female <- !is.na(fi) & flags$female[fi] == 1
     ppl$sg_dm     <- !is.na(fi) & flags$dm[fi] == 1
     ppl$sg_esrd   <- !is.na(fi) & flags$esrd[fi] == 1
-    sg_cols <- c(sg_cols, age65 = "sg_age65", female = "sg_female", diabetes = "sg_dm", esrd = "sg_esrd")
+    # COMPLEMENTS, added 2026-11-30 so the dashboard can show each split side by side (under 65 vs 65 or older, male vs female,
+    # diabetes vs none, ESRD vs none). Unknown age / gender fall in neither group of a pair; no diabetes / no ESRD = no recorded diagnosis.
+    ppl$sg_age_lt65 <- !is.na(fi) & !is.na(flags$age_exact[fi]) & flags$age_exact[fi] < 65
+    ppl$sg_male     <- !is.na(fi) & flags$male[fi] == 1
+    ppl$sg_no_dm    <- !is.na(fi) & flags$dm[fi] == 0
+    ppl$sg_no_esrd  <- !is.na(fi) & flags$esrd[fi] == 0
+    sg_cols <- c(sg_cols, age65 = "sg_age65", age_lt65 = "sg_age_lt65", female = "sg_female", male = "sg_male",
+                 diabetes = "sg_dm", no_diabetes = "sg_no_dm", esrd = "sg_esrd", no_esrd = "sg_no_esrd")
     message("[cumulative incidence] subgroups: ", paste(sprintf("%s n=%d", names(sg_cols)[-1], colSums(ppl[, sg_cols[-1], drop = FALSE])), collapse = ", "))
   }
   E <- matrix(Inf, nrow(ppl), length(out_ids)); P <- matrix(FALSE, nrow(ppl), length(out_ids))
@@ -371,7 +380,7 @@ SELECT t.person_id,
               "end of the observation period containing the index date; recorded deaths after it count only for the mortality outcome",
               as.character(data_end), minCellCount, mortality_follow_up,
               if (cov_mode) as.character(death_coverage_date) else "",
-              if (length(sg_cols) > 1L) "age >= 65, female, diabetes, dialysis-dependent ESRD (agg_cif_subgroups.csv; complementary suppression vs all patients)" else "none"),
+              if (length(sg_cols) > 1L) "age >= 65 / < 65, female / male, diabetes / none, dialysis-dependent ESRD / none (agg_cif_subgroups.csv; complementary suppression vs all patients)" else "none"),
     stringsAsFactors = FALSE)
   dir.create(rin, recursive = TRUE, showWarnings = FALSE)
   res_sg <- res[res$subgroup != "all", , drop = FALSE]

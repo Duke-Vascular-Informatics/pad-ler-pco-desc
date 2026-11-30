@@ -59,7 +59,7 @@ reference only | `archive/` retired scaffold material.
 ## Interactive dashboard (lives in `pad-ler-pco-desc-report`)
 The offline dashboard is built from the aggregate export in the **report repo** (`../pad-ler-pco-desc-report/UpdateDashboard.R`, which finds the newest archive in `prcc_data/`, extracts it and builds the HTML). This repo only produces its inputs, including the subgroup estimates below.
 
-**Subgroups:** `extract_cumulative_incidence(subgroups = TRUE)` (the default) also estimates every cell within age >= 65, female,
-diabetes and dialysis-dependent ESRD (Table 1 definitions), crossed with index type, using the whole-population censoring weights.
+**Subgroups:** `extract_cumulative_incidence(subgroups = TRUE)` (the default) also estimates every cell within age >= 65 and under 65, female and male, diabetes and none,
+dialysis-dependent ESRD and none (Table 1 definitions; complements added 2026-11-30 for the side-by-side dashboard view), crossed with index type, using the whole-population censoring weights.
 Rows go to the new `agg_cif_subgroups.csv` (complementary suppression against the all-patient row); `agg_cif.csv` is unchanged
 (verified identical on stubbed synthetic data). The new file ships in the export automatically (add it to the egress review); synced to `duke-prcc-deploy/pad-ler-pco-desc` and run on PRCC.
