@@ -70,6 +70,9 @@
 #' @param excludedIds Their excluded counterparts (id + 60); with the index cohorts they give the full eligible population.
 #' @param mortalityId The all-cause mortality outcome cohort id (outcome = death; no competing event).
 #' @param horizons Horizons in days after the index date.
+#' @param shortHorizons Horizons (subset of `horizons`) estimated ONLY for `shortOutcomeIds` (the 30-day perioperative complications; added
+#'   2026-11-30 for the dashboard's 7/14/30/60/90-day view). Mortality and the long-term outcomes are not estimated at these horizons, which
+#'   keeps the run time and agg_cif.csv small and leaves the report (windows 30/90/365/1095/1825) unchanged.
 #' @param B Bootstrap resamples (200 for PRCC; ~30 for a quick synthetic check).
 #' @param mortality_follow_up How all-cause MORTALITY is followed. "coverage_date" (default): ASSUMES death capture is complete up to
 #'   `death_coverage_date`, so every patient is followed for death to that date (no censoring at observation end, no weights);
@@ -84,11 +87,11 @@
 #' @return Invisibly, list(cif, diagnostics).
 extract_cumulative_incidence <- function(connectionDetails, cdmDatabaseSchema, workDatabaseSchema, cohortTable,
                                          indexIds = 9100301:9100305, excludedIds = 9100361:9100365,
-                                         mortalityId = 9100310L, horizons = c(30L, 90L, 365L, 1095L, 1825L),
+                                         mortalityId = 9100310L, horizons = c(7L, 14L, 30L, 60L, 90L, 365L, 1095L, 1825L),
                                          output_dir = "output", minCellCount = 5L, B = 200L, seed = 20261119L,
                                          trunc_pct = 0.99, keep_ids = NULL, .mod_ppl = NULL,
                                          mortality_follow_up = c("coverage_date", "observation_end"), death_coverage_date = NULL,
-                                         subgroups = TRUE) {
+                                         subgroups = TRUE, shortHorizons = c(7L, 14L, 60L), shortOutcomeIds = 9100311:9100316) {
   stopifnot(requireNamespace("survival", quietly = TRUE))   # recommended package shipped with R
   rin <- file.path(output_dir, "report_inputs")
   od <- utils::read.csv(file.path(rin, "agg_outcome_def.csv"), stringsAsFactors = FALSE)
@@ -235,6 +238,7 @@ SELECT t.person_id,
       inpop0 <- as.numeric(data_end - d$idx) >= h            # indexed early enough to be observed to the horizon
       if (sum(inpop0) < 10L) next
       for (mort in c(FALSE, TRUE)) {
+        if (mort && h %in% shortHorizons) next                  # short horizons: perioperative complications only (see shortHorizons)
         cov_days <- as.numeric(death_coverage_date - d$idx)
         complete_death <- mort && cov_mode                      # mortality, complete death capture assumed
         inpop <- if (complete_death) cov_days >= h else inpop0  # followed for death to the coverage date instead of to data_end
@@ -253,6 +257,7 @@ SELECT t.person_id,
               effective_sample_size = sum(w)^2 / sum(w^2), stringsAsFactors = FALSE)
           }
           for (j in js) {
+            if (h %in% shortHorizons && !(out_ids[j] %in% shortOutcomeIds)) next
             keep <- inpop & !P[, j]
             if (!any(keep)) next
             Ee <- E[, j]
@@ -290,6 +295,7 @@ SELECT t.person_id,
       pop_c <- (d$t_cens >= h_pop) | (d$t_death <= h_pop)
       dead_c <- is.finite(d$t_death) & d$t_death <= h
       for (j in seq_along(out_ids)) {
+        if (h %in% shortHorizons && !(out_ids[j] %in% shortOutcomeIds)) next
         keep_c <- pop_c & !P[, j]
         if (!any(keep_c)) next
         is_mort <- out_ids[j] == mortalityId
