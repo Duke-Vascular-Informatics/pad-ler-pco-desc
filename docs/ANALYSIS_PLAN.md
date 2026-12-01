@@ -36,3 +36,12 @@ Not tuned on outcome rates, and never on synthetic-data results.
 
 ## What the report says until validation is complete
 All phenotype-based rates are estimates of coded events; misclassification is unquantified (stated as a limitation and per group in the supplement).
+
+## Major amputation as a second competing event for repeat revascularization (study-team decision 2026-12-01)
+For repeat LER (9100319) a recorded major amputation (9100317) before the repeat procedure removes the limb from risk, so it is a competing event
+next to death. The extract (`ampId`, `ampCompeteIds`; set `ampCompeteIds = integer(0)` to switch off) reports four mutually exclusive shares at each
+horizon: repeat LER, major amputation without it, death without either, and neither (F1 + F3 + F2 + F0 = 1). First event wins; ties resolve
+outcome, then amputation, then death. Only amputations recorded during observation count. IPCW, Aalen-Johansen and the complete-case cohort estimator
+all handle it; bootstrap CIs and complementary suppression cover the new cell. New `agg_cif.csv` / `agg_cif_subgroups.csv` columns:
+`events_amputation_observed`, `cif_amputation_without_outcome` (+ `_lcl`, `_ucl`), NA for every other outcome. Other outcomes are unchanged.
+
