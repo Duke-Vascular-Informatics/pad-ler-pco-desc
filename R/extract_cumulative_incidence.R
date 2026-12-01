@@ -27,11 +27,18 @@
 #   Cox model (truncated at the 99th percentile of W). Estimates: F1 = sum(W*[delta=1]) / sum(W) over known patients, F2
 #   likewise for delta = 2, F0 for delta = 0 (Hajek-normalised IPCW; F1 + F2 + F0 = 1).
 #   Censoring time C = end of the observation period containing the index date. Deaths are taken from the death table;
-#   for non-death outcomes a death recorded AFTER C is not usable (outcome status after C is unknown), for the mortality
+#   for non-death outcomes a death recorded after C is usable only if it falls within death_grace_days (default 182 = 6 months)
+#   of C (see DEATH GRACE WINDOW below; later deaths leave the patient censored at C), for the mortality
 #   outcome a recorded death after C IS observed (the death table is not limited to the observation period).
 #
 # NEW-ONSET / AT-RISK: identical to CohortIncidence (cleanWindow per outcome from output/report_inputs/agg_outcome_def.csv):
 #   a patient with an earlier outcome episode whose end + cleanWindow reaches day 1 is not at risk for that outcome.
+#
+# DEATH GRACE WINDOW (study-team decision, 2026-12-01; death_grace_days, default 182): for non-death outcomes a patient's status is
+#   normally known only while observed, so a patient followed consistently who then dies at home or outside Duke was treated as lost
+#   to follow-up at their last visit, and IPCW handed their weight to survivors, undercounting competing deaths. A death recorded within
+#   death_grace_days after observation ends is now an observed competing death ("died without the outcome"), ASSUMING no unrecorded
+#   outcome in that gap. Deaths later than that, or after the horizon, still censor at observation end. 0 = the earlier behaviour.
 #
 # MORTALITY (study-team decision, 2026-11-20): the death table is not limited to observation periods (about half of first-year deaths fall
 #   after the last observation period ends), and the death-capture diagnostic found death counts steady per quarter up to the latest
@@ -83,6 +90,9 @@
 #'   among the study patients (the quarterly death counts in the death-capture diagnostic showed no fall-off up to it).
 #' @param subgroups If TRUE (default), also estimate within the baseline subgroups (age >= 65, female, diabetes, ESRD) and write
 #'   agg_cif_subgroups.csv. Set FALSE to reproduce the earlier output exactly.
+#' @param death_grace_days Non-death outcomes only: a death recorded within this many days after the end of the patient's observation
+#'   period counts as an observed competing death (died without the outcome) instead of loss to follow-up, assuming no unrecorded
+#'   outcome in between (study-team decision 2026-12-01; default 182 days = 6 months). 0 reproduces the earlier output exactly.
 #' @param .mod_ppl TEST ONLY: function applied to the person table after follow-up times are derived (to simulate loss).
 #' @param keep_ids TEST ONLY: restrict to these person ids (used to compare with CohortIncidence's cohort population).
 #' @return Invisibly, list(cif, diagnostics).
@@ -92,7 +102,7 @@ extract_cumulative_incidence <- function(connectionDetails, cdmDatabaseSchema, w
                                          output_dir = "output", minCellCount = 5L, B = 200L, seed = 20261119L,
                                          trunc_pct = 0.99, keep_ids = NULL, .mod_ppl = NULL,
                                          mortality_follow_up = c("coverage_date", "observation_end"), death_coverage_date = NULL,
-                                         subgroups = TRUE, shortHorizons = c(7L, 14L, 60L), shortOutcomeIds = c(9100311:9100316, 9100320L)) {
+                                         subgroups = TRUE, death_grace_days = 182L, shortHorizons = c(7L, 14L, 60L), shortOutcomeIds = c(9100311:9100316, 9100320L)) {
   stopifnot(requireNamespace("survival", quietly = TRUE))   # recommended package shipped with R
   rin <- file.path(output_dir, "report_inputs")
   od <- utils::read.csv(file.path(rin, "agg_outcome_def.csv"), stringsAsFactors = FALSE)
@@ -252,8 +262,21 @@ SELECT t.person_id,
         complete_death <- mort && cov_mode                      # mortality, complete death capture assumed
         inpop <- if (complete_death) cov_days >= h else inpop0  # followed for death to the coverage date instead of to data_end
         if (sum(inpop) < 10L) next
-        Ce <- if (complete_death) cov_days else if (mort) pmax(d$t_cens, ifelse(is.finite(d$t_death), d$t_death, -Inf)) else d$t_cens
-        td <- if (complete_death) ifelse(d$t_death <= cov_days, d$t_death, Inf) else if (mort) d$t_death else ifelse(d$t_death <= d$t_cens, d$t_death, Inf)
+        if (complete_death) {
+          Ce <- cov_days; td <- ifelse(d$t_death <= cov_days, d$t_death, Inf)
+        } else if (mort) {
+          Ce <- pmax(d$t_cens, ifelse(is.finite(d$t_death), d$t_death, -Inf)); td <- d$t_death
+        } else {
+          # Non-death outcomes. DEATH GRACE WINDOW (study-team decision 2026-12-01): a death recorded within death_grace_days after the end
+          # of the patient's observation period is an OBSERVED competing death, not loss to follow-up. Patients who were followed
+          # consistently and then died at home or elsewhere otherwise drop out at their last visit and the weights hand their share to
+          # survivors, undercounting death. ASSUMPTION: no unrecorded outcome occurred between the last observed day and the death.
+          # A death after the horizon (or beyond the window) leaves the patient censored at observation end, as before.
+          # death_grace_days = 0 reproduces the earlier behaviour exactly.
+          death_ok <- is.finite(d$t_death) & d$t_death <= d$t_cens + death_grace_days & (!cov_mode | d$t_death <= cov_days)
+          td <- ifelse(death_ok, d$t_death, Inf)
+          Ce <- ifelse(death_ok & d$t_death > d$t_cens & d$t_death <= h, d$t_death, d$t_cens)
+        }
         loss <- as.integer(Ce < pmin(td, h)); tcm <- pmax(pmin(Ce, td, h), 0.5)
         js <- if (mort) which(out_ids == mortalityId) else which(out_ids != mortalityId)
         for (model in c("ipcw", "km")) {
@@ -272,7 +295,7 @@ SELECT t.person_id,
             Ee <- E[, j]
             if (mort) { delta <- ifelse(td <= h, 1L, 0L); known <- delta == 1L | Ce >= h; Tt <- ifelse(delta == 1L, td, h) }
             else {
-              ev_in <- Ee <= pmin(td, h) & Ee <= Ce                       # outcome observed first, while observed
+              ev_in <- Ee <= pmin(td, h) & Ee <= d$t_cens                 # outcome observed first, while in the observation period
               dth_in <- td < Ee & td <= h                                  # observed death before any outcome
               delta <- ifelse(ev_in, 1L, ifelse(dth_in, 2L, 0L)); known <- delta != 0L | Ce >= h
               Tt <- ifelse(delta == 1L, Ee, ifelse(delta == 2L, td, h))
@@ -374,13 +397,15 @@ SELECT t.person_id,
   dgn <- main$diag
   dgn$persons_lost_to_follow_up <- ifelse(sup(dgn$persons_lost_to_follow_up), -minCellCount, dgn$persons_lost_to_follow_up)
   settings <- data.frame(setting = c("bootstrap_resamples", "seed", "weight_truncation_percentile", "censoring_covariates", "population",
-                                     "censoring_definition", "data_end_date", "minCellCount", "mortality_follow_up", "death_coverage_date", "subgroups"),
+                                     "censoring_definition", "data_end_date", "minCellCount", "mortality_follow_up", "death_coverage_date", "subgroups",
+                                     "death_grace_days"),
     value = c(B, seed, trunc_pct, "age, sex, race, index year, index type, log1p(prior observation days, capped 365), log1p(visits in prior 365 d), log1p(distinct conditions in prior 365 d)",
               "first LER in CLTI, indexed >= horizon days before the CDM's last observation end (administrative restriction)",
               "end of the observation period containing the index date; recorded deaths after it count only for the mortality outcome",
               as.character(data_end), minCellCount, mortality_follow_up,
               if (cov_mode) as.character(death_coverage_date) else "",
-              if (length(sg_cols) > 1L) "age >= 65 / < 65, female / male, diabetes / none, dialysis-dependent ESRD / none (agg_cif_subgroups.csv; complementary suppression vs all patients)" else "none"),
+              if (length(sg_cols) > 1L) "age >= 65 / < 65, female / male, diabetes / none, dialysis-dependent ESRD / none (agg_cif_subgroups.csv; complementary suppression vs all patients)" else "none",
+              paste0(death_grace_days, " (non-death outcomes: a death within this many days after observation ends counts as an observed competing death)")),
     stringsAsFactors = FALSE)
   dir.create(rin, recursive = TRUE, showWarnings = FALSE)
   res_sg <- res[res$subgroup != "all", , drop = FALSE]

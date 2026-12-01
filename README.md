@@ -63,3 +63,11 @@ The offline dashboard is built from the aggregate export in the **report repo** 
 dialysis-dependent ESRD and none (Table 1 definitions; complements added 2026-11-30 for the side-by-side dashboard view), crossed with index type, using the whole-population censoring weights.
 Rows go to the new `agg_cif_subgroups.csv` (complementary suppression against the all-patient row); `agg_cif.csv` is unchanged
 (verified identical on stubbed synthetic data). The new file ships in the export automatically (add it to the egress review); synced to `duke-prcc-deploy/pad-ler-pco-desc` and run on PRCC.
+
+**Death grace window (added 2026-12-01):** for non-death outcomes, a death recorded within `death_grace_days` (default 182) after the end
+of a patient's observation period counts as an observed competing death ("died without the outcome") instead of loss to follow-up,
+assuming no unrecorded outcome in that gap. Before this, patients followed consistently who then died at home or outside Duke were
+censored at their last visit and the weights handed their share to survivors, undercounting competing deaths (at 5 years only ~12%
+"died without amputation" against 42% all-cause mortality). `death_grace_days = 0` reproduces the earlier output exactly (verified on
+stubbed synthetic data); the value is recorded in `agg_cif_settings.csv`. Mortality itself and the complete-case estimator are unchanged.
+**Not yet run on PRCC; sync to `duke-prcc-deploy` first.**
