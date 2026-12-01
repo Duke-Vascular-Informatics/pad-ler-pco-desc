@@ -93,6 +93,10 @@
 #' @param death_grace_days Non-death outcomes only: a death recorded within this many days after the end of the patient's observation
 #'   period counts as an observed competing death (died without the outcome) instead of loss to follow-up, assuming no unrecorded
 #'   outcome in between (study-team decision 2026-12-01; default 182 days = 6 months). 0 reproduces the earlier output exactly.
+#' @param ampId,ampCompeteIds MAJOR AMPUTATION AS A SECOND COMPETING EVENT (study-team decision 2026-12-01): for the outcomes in `ampCompeteIds`
+#'   (default repeat LER, 9100319) a recorded major amputation (`ampId`, 9100317) before the outcome removes the patient from risk of the
+#'   outcome (the limb is gone), so it is reported as its own competing event, "amputation without the outcome", next to death. First event wins;
+#'   ties resolve outcome, then amputation, then death. Only recorded (in-observation) amputations count. Set ampCompeteIds = integer(0) to switch off.
 #' @param .mod_ppl TEST ONLY: function applied to the person table after follow-up times are derived (to simulate loss).
 #' @param keep_ids TEST ONLY: restrict to these person ids (used to compare with CohortIncidence's cohort population).
 #' @return Invisibly, list(cif, diagnostics).
@@ -102,7 +106,7 @@ extract_cumulative_incidence <- function(connectionDetails, cdmDatabaseSchema, w
                                          output_dir = "output", minCellCount = 5L, B = 200L, seed = 20261119L,
                                          trunc_pct = 0.99, keep_ids = NULL, .mod_ppl = NULL,
                                          mortality_follow_up = c("coverage_date", "observation_end"), death_coverage_date = NULL,
-                                         subgroups = TRUE, death_grace_days = 182L, shortHorizons = c(7L, 14L, 60L), shortOutcomeIds = c(9100311:9100316, 9100320L)) {
+                                         subgroups = TRUE, death_grace_days = 182L, ampId = 9100317L, ampCompeteIds = 9100319L, shortHorizons = c(7L, 14L, 60L), shortOutcomeIds = c(9100311:9100316, 9100320L)) {
   stopifnot(requireNamespace("survival", quietly = TRUE))   # recommended package shipped with R
   rin <- file.path(output_dir, "report_inputs")
   od <- utils::read.csv(file.path(rin, "agg_outcome_def.csv"), stringsAsFactors = FALSE)
@@ -250,6 +254,7 @@ SELECT t.person_id,
     km <- survival::survfit(survival::Surv(ti, li) ~ 1); S <- stats::stepfun(km$time, c(1, km$surv))
     list(G = function(rows, times) S(times), used = if (model == "ipcw") "km_fallback" else "km")
   }
+  ja <- which(out_ids == ampId)   # column of the amputation outcome in E / P (competing event for ampCompeteIds)
   groups <- c(list(all = NULL), stats::setNames(as.list(type_ids), type_ids))   # all persons, then each type
   estimate <- function(d, E, P, with_diag = FALSE) {
     rows <- list(); dg <- list()
@@ -293,12 +298,16 @@ SELECT t.person_id,
             keep <- inpop & !P[, j]
             if (!any(keep)) next
             Ee <- E[, j]
+            amp_comp <- !mort && out_ids[j] %in% ampCompeteIds && length(ja) == 1L
             if (mort) { delta <- ifelse(td <= h, 1L, 0L); known <- delta == 1L | Ce >= h; Tt <- ifelse(delta == 1L, td, h) }
             else {
-              ev_in <- Ee <= pmin(td, h) & Ee <= d$t_cens                 # outcome observed first, while in the observation period
-              dth_in <- td < Ee & td <= h                                  # observed death before any outcome
-              delta <- ifelse(ev_in, 1L, ifelse(dth_in, 2L, 0L)); known <- delta != 0L | Ce >= h
-              Tt <- ifelse(delta == 1L, Ee, ifelse(delta == 2L, td, h))
+              # Second competing event (major amputation) for the outcomes in ampCompeteIds; otherwise Ea = Inf and nothing changes.
+              Ea <- if (out_ids[j] %in% ampCompeteIds && length(ja) == 1L) ifelse(E[, ja] <= d$t_cens, E[, ja], Inf) else rep(Inf, nrow(d))
+              ev_in <- Ee <= pmin(td, h, Ea) & Ee <= d$t_cens             # outcome observed first (ties: outcome wins), while in the observation period
+              amp_in <- !ev_in & Ea <= h & Ea <= td & Ea < Ee             # observed amputation before the outcome and not after death (ties: amputation before death)
+              dth_in <- !ev_in & !amp_in & td < Ee & td <= h              # observed death before any outcome or amputation
+              delta <- ifelse(ev_in, 1L, ifelse(dth_in, 2L, ifelse(amp_in, 3L, 0L))); known <- delta != 0L | Ce >= h
+              Tt <- ifelse(delta == 1L, Ee, ifelse(delta == 2L, td, ifelse(delta == 3L, Ea, h)))
             }
             idxk <- which(keep & known)
             w <- numeric(nrow(d)); w[idxk] <- 1 / pmax(cs$G(idxk, Tt[idxk]), 1e-6)
@@ -308,8 +317,9 @@ SELECT t.person_id,
               sw <- sum(w[m])
               rows[[length(rows) + 1L]] <- c(type_id = if (g == "all") all_id else as.numeric(g), subgroup = k, outcome_id = out_ids[j], horizon_days = h,
                 estimator = if (model == "ipcw") 1 else 0, persons_in_population = sum(m), persons_known_status = sum(m & known),
-                events_outcome_observed = sum(m & delta == 1L), events_death_observed = sum(m & delta == 2L),
+                events_outcome_observed = sum(m & delta == 1L), events_death_observed = sum(m & delta == 2L), events_amp_observed = if (amp_comp) sum(m & delta == 3L) else NA_real_,
                 f1 = if (sw > 0) sum(w[m & delta == 1L]) / sw else NA_real_, f2 = if (sw > 0) sum(w[m & delta == 2L]) / sw else NA_real_,
+                f3 = if (amp_comp && sw > 0) sum(w[m & delta == 3L]) / sw else NA_real_,
                 f0 = if (sw > 0) sum(w[m & delta == 0L]) / sw else NA_real_)
             }
           }
@@ -332,14 +342,17 @@ SELECT t.person_id,
         if (!any(keep_c)) next
         is_mort <- out_ids[j] == mortalityId
         ev_c <- if (is_mort) dead_c else (is.finite(E[, j]) & E[, j] <= h)
-        dw_c <- if (is_mort) rep(FALSE, nrow(d)) else (dead_c & !ev_c)
+        amp_comp <- !is_mort && out_ids[j] %in% ampCompeteIds && length(ja) == 1L
+        ap_c <- if (amp_comp) (is.finite(E[, ja]) & E[, ja] <= h & E[, ja] <= d$t_cens & !(ev_c & E[, j] <= E[, ja])) else rep(FALSE, nrow(d))   # amputation first (ties: outcome wins)
+        dw_c <- if (is_mort) rep(FALSE, nrow(d)) else (dead_c & !ev_c & !ap_c)
         for (g in names(groups)) for (k in seq_along(sg_cols)) {
           m <- keep_c & d[[sg_cols[k]]] & (is.null(groups[[g]]) | d$type_id == (if (is.null(groups[[g]])) 0 else groups[[g]]))
           n_c <- sum(m); if (n_c == 0L) next
-          f1 <- sum(m & ev_c) / n_c; f2 <- sum(m & dw_c) / n_c
+          f1 <- sum(m & ev_c & !ap_c) / n_c; f2 <- sum(m & dw_c) / n_c; f3 <- if (amp_comp) sum(m & ap_c) / n_c else NA_real_
           rows[[length(rows) + 1L]] <- c(type_id = if (g == "all") all_id else as.numeric(g), subgroup = k, outcome_id = out_ids[j], horizon_days = h,
             estimator = 2, persons_in_population = n_c, persons_known_status = n_c,
-            events_outcome_observed = sum(m & ev_c), events_death_observed = sum(m & dw_c), f1 = f1, f2 = f2, f0 = 1 - f1 - f2)
+            events_outcome_observed = sum(m & ev_c & !ap_c), events_death_observed = sum(m & dw_c), events_amp_observed = if (amp_comp) sum(m & ap_c) else NA_real_,
+            f1 = f1, f2 = f2, f3 = f3, f0 = 1 - f1 - f2 - ifelse(is.na(f3), 0, f3))
         }
       }
     }
@@ -356,19 +369,20 @@ SELECT t.person_id,
     if (b %% 25L == 0L) message("   bootstrap ", b, "/", B)
   }
   if (B >= 2L) {
-    bk <- do.call(rbind, lapply(boots, function(x) cbind(key = key(x), x[, c("f1", "f2", "f0")])))
-    qs <- function(v) stats::quantile(v, c(0.025, 0.975), na.rm = TRUE, names = FALSE)
-    ci <- do.call(rbind, lapply(split(bk[, c("f1", "f2", "f0")], bk$key), function(x) c(qs(x$f1), qs(x$f2), qs(x$f0))))
-    colnames(ci) <- c("f1_lcl", "f1_ucl", "f2_lcl", "f2_ucl", "f0_lcl", "f0_ucl")
+    bk <- do.call(rbind, lapply(boots, function(x) cbind(key = key(x), x[, c("f1", "f2", "f3", "f0")])))
+    qs <- function(v) if (all(is.na(v))) c(NA_real_, NA_real_) else stats::quantile(v, c(0.025, 0.975), na.rm = TRUE, names = FALSE)
+    ci <- do.call(rbind, lapply(split(bk[, c("f1", "f2", "f3", "f0")], bk$key), function(x) c(qs(x$f1), qs(x$f2), qs(x$f3), qs(x$f0))))
+    colnames(ci) <- c("f1_lcl", "f1_ucl", "f2_lcl", "f2_ucl", "f3_lcl", "f3_ucl", "f0_lcl", "f0_ucl")
     cif <- cbind(cif, ci[match(key(cif), rownames(ci)), , drop = FALSE])
   } else {
-    cif[, c("f1_lcl", "f1_ucl", "f2_lcl", "f2_ucl", "f0_lcl", "f0_ucl")] <- NA_real_
+    cif[, c("f1_lcl", "f1_ucl", "f2_lcl", "f2_ucl", "f3_lcl", "f3_ucl", "f0_lcl", "f0_ucl")] <- NA_real_
   }
 
   # ---- 3. suppression + tidy output ---------------------------------------------------------------------
   sup <- function(n) n > 0 & n < minCellCount
   mort_row <- cif$outcome_id == mortalityId
   s1 <- sup(cif$events_outcome_observed); s2 <- sup(cif$events_death_observed) & !mort_row; sp <- cif$persons_in_population < minCellCount
+  amp_row <- !is.na(cif$events_amp_observed); s3 <- amp_row & sup(cif$events_amp_observed)   # amputation-as-competing-event rows only (repeat LER)
   # complementary suppression for subgroup rows: the complement (matching all-patient row minus the subgroup) must not be 1-4
   base_key <- function(x) paste(x$type_id, x$outcome_id, x$horizon_days, x$estimator)
   ai <- match(base_key(cif), base_key(cif[cif$subgroup == 1, ])); ab <- cif[cif$subgroup == 1, ][ai, ]
@@ -379,6 +393,8 @@ SELECT t.person_id,
   sp <- sp | (is_sg & (is.na(c_n) | sup(c_n)))
   s1 <- s1 | (is_sg & (is.na(c_e) | sup(c_e)))
   s2 <- s2 | (is_sg & !mort_row & (is.na(c_d) | sup(c_d)))
+  c_a <- ab$events_amp_observed - cif$events_amp_observed
+  s3 <- s3 | (is_sg & amp_row & (is.na(c_a) | sup(c_a)))
   res <- data.frame(type_id = cif$type_id, subgroup = names(sg_cols)[cif$subgroup], outcome_id = cif$outcome_id, horizon_days = cif$horizon_days,
     estimator = c("km", "ipcw", "cohort")[cif$estimator + 1L],
     persons_in_population = ifelse(sp, -minCellCount, cif$persons_in_population),
@@ -386,14 +402,17 @@ SELECT t.person_id,
                                   -minCellCount, cif$persons_known_status),
     events_outcome_observed = ifelse(s1 | sp, -minCellCount, cif$events_outcome_observed),
     events_death_observed = ifelse(mort_row, 0L, ifelse(s2 | sp, -minCellCount, cif$events_death_observed)),
+    events_amputation_observed = ifelse(amp_row, ifelse(s3 | sp, -minCellCount, cif$events_amp_observed), NA),
     cif_outcome = cif$f1, cif_outcome_lcl = cif$f1_lcl, cif_outcome_ucl = cif$f1_ucl,
     cif_death_without_outcome = ifelse(mort_row, NA, cif$f2), cif_death_without_outcome_lcl = ifelse(mort_row, NA, cif$f2_lcl),
     cif_death_without_outcome_ucl = ifelse(mort_row, NA, cif$f2_ucl),
+    cif_amputation_without_outcome = cif$f3, cif_amputation_without_outcome_lcl = cif$f3_lcl, cif_amputation_without_outcome_ucl = cif$f3_ucl,
     cif_neither = cif$f0, cif_neither_lcl = cif$f0_lcl, cif_neither_ucl = cif$f0_ucl, stringsAsFactors = FALSE)
-  b1 <- s1 | sp; b2 <- (s2 | sp) & !mort_row
+  b1 <- s1 | sp; b2 <- (s2 | sp) & !mort_row; b3 <- (s3 | sp) & amp_row
   res[b1, c("cif_outcome", "cif_outcome_lcl", "cif_outcome_ucl")] <- NA
   res[b2, c("cif_death_without_outcome", "cif_death_without_outcome_lcl", "cif_death_without_outcome_ucl")] <- NA
-  res[b1 | b2, c("cif_neither", "cif_neither_lcl", "cif_neither_ucl")] <- NA     # 'neither' = 1 - F1 - F2 would reveal a blanked one
+  res[b3, c("cif_amputation_without_outcome", "cif_amputation_without_outcome_lcl", "cif_amputation_without_outcome_ucl")] <- NA
+  res[b1 | b2 | b3, c("cif_neither", "cif_neither_lcl", "cif_neither_ucl")] <- NA     # 'neither' = 1 - F1 - F2 would reveal a blanked one
   dgn <- main$diag
   dgn$persons_lost_to_follow_up <- ifelse(sup(dgn$persons_lost_to_follow_up), -minCellCount, dgn$persons_lost_to_follow_up)
   settings <- data.frame(setting = c("bootstrap_resamples", "seed", "weight_truncation_percentile", "censoring_covariates", "population",

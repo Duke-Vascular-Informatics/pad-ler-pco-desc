@@ -71,3 +71,8 @@ censored at their last visit and the weights handed their share to survivors, un
 "died without amputation" against 42% all-cause mortality). `death_grace_days = 0` reproduces the earlier output exactly (verified on
 stubbed synthetic data); the value is recorded in `agg_cif_settings.csv`. Mortality itself and the complete-case estimator are unchanged.
 **Not yet run on PRCC; sync to `duke-prcc-deploy` first.**
+
+**Major amputation as a second competing event for repeat LER (added 2026-12-01):** see `docs/ANALYSIS_PLAN.md`. New columns
+`events_amputation_observed` / `cif_amputation_without_outcome` in `agg_cif.csv` and `agg_cif_subgroups.csv` (NA for other outcomes).
+Tested on synthetic data (shares sum to 1; other outcomes identical). **Not yet run on PRCC; sync to `duke-prcc-deploy` first.**
+
