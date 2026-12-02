@@ -2,7 +2,7 @@
 
 Strategus/HADES **descriptive** study of patient-centered outcomes (PCO) after first lower
 extremity revascularization (LER) **in chronic limb-threatening ischemia (CLTI)**, by index procedure type: open
-(infrainguinal + suprainguinal), endovascular only, hybrid, and unspecified modality. IRB: Pro00119168. Private repo.
+(infrainguinal + suprainguinal), endovascular only, hybrid, and unspecified modality. IRB: Pro00119168. Public repo (code, synthetic data and documentation only; no patient-level data or real result artifacts).
 
 **PCO = patient-centered outcome** (not "perioperative complications"; clarified 2026-11-19). Population is CLTI
 only (ischemic rest pain or tissue loss recorded 365 d before through the index day). The perioperative complications
