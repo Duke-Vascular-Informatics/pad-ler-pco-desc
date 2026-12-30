@@ -70,6 +70,10 @@ executionSettings <- Strategus::createCdmExecutionSettings(
 )
 ParallelLogger::saveSettingsToJson(executionSettings, file.path(outputLocation, databaseName, "executionSettings.json"))
 
+# The later operation rule runs row by row for rare diagnoses unless its operations are found
+# first (HADES workaround HW-018). Strategus passes each cohort's SQL through this option.
+source("R/later_operation_sql.R")
+options(strategus.cohortSqlOptimizationFunction = speed_up_later_operation_rule)
 Strategus::execute(analysisSpecifications = analysisSpecifications,
                    executionSettings      = executionSettings,
                    connectionDetails      = connectionDetails)
