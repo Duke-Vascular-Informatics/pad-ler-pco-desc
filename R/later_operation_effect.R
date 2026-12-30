@@ -22,9 +22,12 @@
 #' @param conn Open connection. @param cdm_schema,cohort_schema Schemas ("database.schema" or "schema").
 #' @param outcomes Named integer vector: label = outcome cohort id.
 #' @param first_day,last_day Follow-up window, in days after the index date.
+#' @param prepare_sql Turns a rendered query into the SQL to run. A study can pass its own to read
+#'   temporary copies of the tables (pad-oler-ssi-prog: R/report_session.R).
 #' @return data.frame, UNSUPPRESSED. Keep in memory only.
 count_later_operation_effect <- function(conn, cdm_schema, cohort_schema, cohort_table, target_id, outcomes,
-                                         first_day, last_day, cohort_dir = file.path("inst", "cohorts")) {
+                                         first_day, last_day, cohort_dir = file.path("inst", "cohorts"),
+                                         prepare_sql = function(sql) SqlRender::translate(sql, targetDialect = "sql server")) {
   one <- function(label) {
     d <- jsonlite::fromJSON(file.path(cohort_dir, paste0(outcomes[[label]], ".json")), simplifyVector = FALSE)
     members <- function(id) {   # the concepts in one of the cohort's concept sets, as circe resolves them
@@ -52,7 +55,7 @@ count_later_operation_effect <- function(conn, cdm_schema, cohort_schema, cohort
        WHERE t.cohort_definition_id = @target_id"),
       cdm_schema = cdm_schema, vocabulary_database_schema = cdm_schema, cohort_schema = cohort_schema, cohort_table = cohort_table,
       target_id = target_id, outcome_id = outcomes[[label]], first_day = first_day, last_day = last_day)
-    r <- DatabaseConnector::querySql(conn, SqlRender::translate(sql, targetDialect = "sql server"))
+    r <- DatabaseConnector::querySql(conn, prepare_sql(sql))
     names(r) <- tolower(names(r)); r[is.na(r)] <- 0
     data.frame(outcome = label, n_target = as.integer(r$n_target), n_without_rule = as.integer(r$n_without_rule),
                n_counted = as.integer(r$n_counted), n_removed = as.integer(r$n_without_rule - r$n_counted), stringsAsFactors = FALSE)
@@ -69,13 +72,15 @@ suppress_later_operation_effect <- function(d, min_cell_count = 5L) {
   d
 }
 
+#' connect, disconnect: how to open and close the connection. ...: passed to count_later_operation_effect().
 #' Count, hide small counts and write agg_later_operation_effect.csv, one row per outcome and window.
 write_later_operation_effect <- function(connectionDetails, cdmDatabaseSchema, workDatabaseSchema, cohortTable, targetId, outcomes,
-                                         windows, output_dir, minCellCount, first_day = 1L) {
-  conn <- DatabaseConnector::connect(connectionDetails)
-  on.exit(DatabaseConnector::disconnect(conn), add = TRUE)
+                                         windows, output_dir, minCellCount, first_day = 1L,
+                                         connect = DatabaseConnector::connect, disconnect = DatabaseConnector::disconnect, ...) {
+  conn <- connect(connectionDetails)
+  on.exit(disconnect(conn), add = TRUE)
   d <- do.call(rbind, lapply(windows, function(w) cbind(last_day = w, count_later_operation_effect(
-    conn, cdmDatabaseSchema, workDatabaseSchema, cohortTable, targetId, outcomes, first_day, w))))
+    conn, cdmDatabaseSchema, workDatabaseSchema, cohortTable, targetId, outcomes, first_day, w, ...))))
   out <- file.path(output_dir, "report_inputs"); dir.create(out, recursive = TRUE, showWarnings = FALSE)
   utils::write.csv(suppress_later_operation_effect(d, minCellCount), file.path(out, "agg_later_operation_effect.csv"), row.names = FALSE, na = "NA")
   message("[later operation] Wrote agg_later_operation_effect.csv")
