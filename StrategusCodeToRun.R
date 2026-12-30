@@ -117,6 +117,12 @@ extract_cumulative_incidence(connectionDetails = connectionDetails, cdmDatabaseS
                              indexIds = 9100301:9100305, excludedIds = 9100361:9100365, mortalityId = 9100310L,
                              output_dir = "output", minCellCount = minCellCount, B = 100L)
 
+# Patients whose SSI or dehiscence does not count because it followed a later major operation (days 1 to 90 and 1 to 365).
+source("R/later_operation_effect.R")
+write_later_operation_effect(connectionDetails, cdmDatabaseSchema, workDatabaseSchema, cohortTableName, targetId = 9100301,
+                             outcomes = c("Surgical site infection" = 9100315L, "Wound dehiscence" = 9100316L),
+                             windows = c(90L, 365L), output_dir = "output", minCellCount = minCellCount)
+
 # Length of stay of the index hospitalization (perioperative outcome), aggregated in SQL; study patients only.
 extract_index_los(connectionDetails = connectionDetails, cdmDatabaseSchema = cdmDatabaseSchema,
                   workDatabaseSchema = workDatabaseSchema, cohortTable = cohortTableName,
