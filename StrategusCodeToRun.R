@@ -70,10 +70,6 @@ executionSettings <- Strategus::createCdmExecutionSettings(
 )
 ParallelLogger::saveSettingsToJson(executionSettings, file.path(outputLocation, databaseName, "executionSettings.json"))
 
-# The later operation rule runs row by row for rare diagnoses unless its operations are found
-# first (HADES workaround HW-018). Strategus passes each cohort's SQL through this option.
-source("R/later_operation_sql.R")
-options(strategus.cohortSqlOptimizationFunction = speed_up_later_operation_rule)
 Strategus::execute(analysisSpecifications = analysisSpecifications,
                    executionSettings      = executionSettings,
                    connectionDetails      = connectionDetails)
@@ -121,9 +117,9 @@ extract_cumulative_incidence(connectionDetails = connectionDetails, cdmDatabaseS
                              indexIds = 9100301:9100305, excludedIds = 9100361:9100365, mortalityId = 9100310L,
                              output_dir = "output", minCellCount = minCellCount, B = 100L)
 
-# Patients whose SSI or dehiscence does not count because it followed a later major operation (days 1 to 90 and 1 to 365).
-source("R/later_operation_effect.R")
-write_later_operation_effect(connectionDetails, cdmDatabaseSchema, workDatabaseSchema, cohortTableName, targetId = 9100301,
+# Sensitivity analysis: patients whose SSI or dehiscence came only after a later major operation (days 1 to 90 and 1 to 365). They count.
+source("R/later_operation_sensitivity.R")
+write_later_operation_sensitivity(connectionDetails, cdmDatabaseSchema, workDatabaseSchema, cohortTableName, targetId = 9100301,
                              outcomes = c("Surgical site infection" = 9100315L, "Wound dehiscence" = 9100316L),
                              windows = c(90L, 365L), output_dir = "output", minCellCount = minCellCount)
 
